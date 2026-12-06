@@ -1184,9 +1184,27 @@ function pickMaleVoice(){
  return {voice:male||neutral.find(v=>/es-PE|es-US|es-MX|es-ES/i.test(v.lang))||neutral[0]||null,isMale:!!male};
 }
 if('speechSynthesis' in window){window.speechSynthesis.getVoices();window.speechSynthesis.onvoiceschanged=()=>{window.speechSynthesis.getVoices();fillVoiceSelect()}}
-function estelitaSpeak(message){if(!('speechSynthesis' in window))return;let synth=window.speechSynthesis;synth.cancel();let utterance=new SpeechSynthesisUtterance(message);let pick=pickMaleVoice();utterance.voice=pick.voice;utterance.lang=pick.voice?.lang||'es-ES';utterance.rate=0.95;utterance.pitch=pick.chosen?1:(pick.isMale?0.95:0.65);synth.speak(utterance)}
-function startVoice(){estelitaSpeak('Hola. Soy Estelita, tu asistente de ventas. Estoy listo para ayudarte. Puedes decir, por ejemplo, agrégame un desayuno para el cliente Jhon.');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('heard').textContent='Puedo responderte con voz, pero este navegador no permite escuchar directamente.';return}
-let r=new SR();r.lang='es-PE';r.continuous=false;r.interimResults=false;$('heard').textContent='Estelita: Te escucho. Habla ahora.';r.onresult=e=>{let text=e.results[0][0].transcript;$('heard').textContent='Escuché: “'+text+'”';estelitaSpeak('Entendido. Voy a revisar tu pedido.');parseVoice(text)};r.onerror=e=>{$('heard').textContent='No pude escuchar directamente. Inténtalo nuevamente.';estelitaSpeak('No logré escuchar el pedido. Inténtalo nuevamente.')};r.start()}
+function estelitaSpeak(message,onDone){if(!('speechSynthesis' in window)){if(onDone)setTimeout(onDone,0);return}let synth=window.speechSynthesis;synth.cancel();let utterance=new SpeechSynthesisUtterance(message);let pick=pickMaleVoice();utterance.voice=pick.voice;utterance.lang=pick.voice?.lang||'es-ES';utterance.rate=0.95;utterance.pitch=pick.chosen?1:(pick.isMale?0.95:0.65);if(onDone){utterance.onend=onDone;utterance.onerror=onDone}synth.speak(utterance)}
+function startVoice(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const intro='Hola. Soy Estelita, tu asistente de ventas. Estoy listo para ayudarte. Puedes decir, por ejemplo, agrégame un desayuno para el cliente Jhon.';
+ if(!SR){estelitaSpeak(intro);$('heard').textContent='Puedo responderte con voz, pero este navegador no permite escuchar directamente.';return}
+ if(window.__listening)return;
+ $('heard').textContent='Estelita está hablando… espera a que termine para decir tu pedido.';
+ let started=false;
+ const begin=()=>{
+  if(started)return;started=true;
+  setTimeout(()=>{
+   let r=new SR();r.lang='es-PE';r.continuous=false;r.interimResults=false;window.__listening=true;
+   r.onresult=e=>{let text=e.results[0][0].transcript;$('heard').textContent='Escuché: “'+text+'”';estelitaSpeak('Entendido. Voy a revisar tu pedido.');parseVoice(text)};
+   r.onerror=e=>{let m='No pude escuchar directamente. Inténtalo nuevamente.';if(e&&e.error==='not-allowed'||e&&e.error==='service-not-allowed')m='Chrome no tiene permiso para usar el micrófono. Toca el candado junto a la dirección y permite el micrófono.';else if(e&&e.error==='no-speech')m='No te escuché. Toca Dictar Venta y habla justo después de que Estelita termine.';$('heard').textContent=m;if(!(e&&(e.error==='not-allowed'||e.error==='service-not-allowed')))estelitaSpeak('No logré escuchar el pedido. Inténtalo nuevamente.')};
+   r.onend=()=>{window.__listening=false};
+   try{r.start();$('heard').textContent='Estelita: Te escucho. Habla ahora.'}catch(err){window.__listening=false;$('heard').textContent='No pude activar el micrófono. Inténtalo nuevamente.'}
+  },500);
+ };
+ estelitaSpeak(intro,begin);
+ setTimeout(begin,20000);
+}
 function parseVoice(raw){let t=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let client=db.clients.find(c=>t.includes(c.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));let product=db.products.find(p=>t.includes(p.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));
 let words={'un':1,'una':1,'uno':1,'dos':2,'tres':3,'cuatro':4,'cinco':5,'seis':6,'siete':7,'ocho':8,'nueve':9,'diez':10};let qty=1;let m=t.match(/\b(\d+)\b/);if(m)qty=+m[1];else for(let [w,n] of Object.entries(words))if(new RegExp('\\b'+w+'\\b').test(t)){qty=n;break}
 if(!client||!product){$('voicePreview').classList.remove('hidden');$('voicePreview').innerHTML=`<b>No pude identificar ${!client?'al cliente':'el producto'}.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
