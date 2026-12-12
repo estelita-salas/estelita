@@ -375,7 +375,7 @@ body:has(#login:not(.hidden)) #login>button{min-height:52px;margin-top:12px;bord
 <section id="sale" class="card">
 <h2>Registrar venta</h2>
 <button class="voice" onclick="startVoice()"><span class="mic-dot"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span> Dictar Venta</button>
-<p id="heard">Pulsa el micrófono y habla con Estelita.</p>
+<p id="heard">Pulsa el micrófono. Prueba decir: “agrégame un desayuno para el cliente Jhon”.</p>
 <div id="voicePreview" class="card hidden"></div>
 <div class="row"><label>Cliente<br><select id="saleClient"></select></label><label>Producto<br><input id="saleProductSearch" type="search" placeholder="🔍 Buscar producto…" autocomplete="off" oninput="filterSaleProducts()"><select id="saleProduct" onchange="updateTotal()"></select><small id="saleProductCount" class="muted"></small></label></div>
 <label>Detalle (opcional)<br><input id="saleNote" maxlength="60" placeholder="Ej: arroz con pato" autocomplete="off"></label>
@@ -1187,23 +1187,23 @@ if('speechSynthesis' in window){window.speechSynthesis.getVoices();window.speech
 function estelitaSpeak(message,onDone){if(!('speechSynthesis' in window)){if(onDone)setTimeout(onDone,0);return}let synth=window.speechSynthesis;synth.cancel();let utterance=new SpeechSynthesisUtterance(message);let pick=pickMaleVoice();utterance.voice=pick.voice;utterance.lang=pick.voice?.lang||'es-ES';utterance.rate=0.95;utterance.pitch=pick.chosen?1:(pick.isMale?0.95:0.65);if(onDone){utterance.onend=onDone;utterance.onerror=onDone}synth.speak(utterance)}
 function startVoice(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- const intro='Hola. Soy Estelita, tu asistente de ventas. Estoy listo para ayudarte. Puedes decir, por ejemplo, agrégame un desayuno para el cliente Jhon.';
- if(!SR){estelitaSpeak(intro);$('heard').textContent='Puedo responderte con voz, pero este navegador no permite escuchar directamente.';return}
+ const EJ='Prueba decir: “agrégame un desayuno para el cliente Jhon”.';
+ const first=!window.__voiceGreeted;window.__voiceGreeted=true;
+ if(!SR){if(first)estelitaSpeak('Hola, dime el pedido.');$('heard').textContent='Este navegador no permite escuchar directamente. '+EJ;return}
  if(window.__listening)return;
- $('heard').textContent='Estelita está hablando… espera a que termine para decir tu pedido.';
  let started=false;
  const begin=()=>{
   if(started)return;started=true;
   setTimeout(()=>{
    let r=new SR();r.lang='es-PE';r.continuous=false;r.interimResults=false;window.__listening=true;
    r.onresult=e=>{let text=e.results[0][0].transcript;$('heard').textContent='Escuché: “'+text+'”';estelitaSpeak('Entendido. Voy a revisar tu pedido.');parseVoice(text)};
-   r.onerror=e=>{let m='No pude escuchar directamente. Inténtalo nuevamente.';if(e&&e.error==='not-allowed'||e&&e.error==='service-not-allowed')m='Chrome no tiene permiso para usar el micrófono. Toca el candado junto a la dirección y permite el micrófono.';else if(e&&e.error==='no-speech')m='No te escuché. Toca Dictar Venta y habla justo después de que Estelita termine.';$('heard').textContent=m;if(!(e&&(e.error==='not-allowed'||e.error==='service-not-allowed')))estelitaSpeak('No logré escuchar el pedido. Inténtalo nuevamente.')};
+   r.onerror=e=>{let m='No pude escuchar. Toca Dictar Venta e inténtalo de nuevo. '+EJ;if(e&&(e.error==='not-allowed'||e.error==='service-not-allowed'))m='Chrome no tiene permiso para usar el micrófono. Toca el candado junto a la dirección y permite el micrófono.';else if(e&&e.error==='no-speech')m='No te escuché. Toca Dictar Venta y habla. '+EJ;$('heard').textContent=m};
    r.onend=()=>{window.__listening=false};
-   try{r.start();$('heard').textContent='Estelita: Te escucho. Habla ahora.'}catch(err){window.__listening=false;$('heard').textContent='No pude activar el micrófono. Inténtalo nuevamente.'}
-  },500);
+   try{r.start();$('heard').textContent='🎤 Te escucho… '+EJ}catch(err){window.__listening=false;$('heard').textContent='No pude activar el micrófono. Inténtalo nuevamente.'}
+  },first?500:150);
  };
- estelitaSpeak(intro,begin);
- setTimeout(begin,20000);
+ if(first){$('heard').textContent='Estelita está hablando…';estelitaSpeak('Hola, dime el pedido.',begin);setTimeout(begin,12000)}
+ else begin();
 }
 function parseVoice(raw){let t=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let client=db.clients.find(c=>t.includes(c.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));let product=db.products.find(p=>t.includes(p.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));
 let words={'un':1,'una':1,'uno':1,'dos':2,'tres':3,'cuatro':4,'cinco':5,'seis':6,'siete':7,'ocho':8,'nueve':9,'diez':10};let qty=1;let m=t.match(/\b(\d+)\b/);if(m)qty=+m[1];else for(let [w,n] of Object.entries(words))if(new RegExp('\\b'+w+'\\b').test(t)){qty=n;break}
