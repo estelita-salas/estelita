@@ -596,7 +596,18 @@ function editClient(id){if(current?.role!=='admin')return alert('Acción solo di
 function renderProducts(){let term=$('productSearch')?$('productSearch').value:'',list=db.products.filter(p=>productMatches(p,term));$('productList').innerHTML='<h3>Productos registrados'+(term.trim()?' ('+list.length+')':'')+'</h3>'+(list.length?'<p class="muted"><small>Toca un producto para editarlo o eliminarlo.</small></p>':'')+list.map(p=>`<div class="card tap-card" onclick="toggleRow('p${p.id}',this)"><b>${esc(p.name)}</b> — S/ ${Number(p.price).toFixed(2)} ${p.stock===null?'':'— Stock: '+p.stock}<br><small>${esc(p.desc||'Sin descripción')}</small><div class="client-actions row-actions${rowOpen['p'+p.id]?'':' hidden'}"><button onclick="event.stopPropagation();editProduct(${p.id})">Editar</button><button class="danger" onclick="event.stopPropagation();delProduct(${p.id})">Eliminar</button></div></div>`).join('')||(term.trim()?'No se encontró ningún producto con esa búsqueda.':'No hay productos registrados.')}
 function editProduct(id){if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');let p=db.products.find(x=>x.id===id);if(!p)return;openEditModal('product',id)}
 function delProduct(id){if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');let used=db.sales.some(s=>s.pid===id);if(!confirm(used?'Este producto aparece en ventas anteriores. Se conservará el historial, pero ya no estará disponible para nuevas ventas. ¿Eliminarlo?':'¿Eliminar este producto?'))return;db.products=db.products.filter(p=>p.id!==id);persist()}
-function saveSale(data=null){if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');let cid=data?.cid??+$('saleClient').value,pid=data?.pid??+$('saleProduct').value,qty=Number(data?.qty??$('saleQty').value),price=Number(data?.price??$('salePrice').value),p=db.products.find(x=>x.id===pid),c=db.clients.find(x=>x.id===cid);if(!c||!p||!Number.isInteger(qty)||qty<1||!Number.isFinite(price)||price<0)return alert('Revisa cliente, producto, cantidad y precio.');if(p.stock!==null&&p.stock<qty)return alert('No hay suficiente stock.');let total=+(qty*price).toFixed(2),mode=$('salePayment').value,paid=mode==='1'?total:0;if(data)paid=0;if(!Number.isFinite(paid)||paid<0||paid>total)return alert('El monto pagado debe estar entre S/ 0.00 y el total de la venta.');
+function saveVoiceSale(d){
+ if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');
+ let c=db.clients.find(x=>x.id===d.cid);if(!c)return alert('Revisa el cliente.');
+ let rows=[];
+ for(const it of d.items){let p=db.products.find(x=>x.id===it.pid);if(!p||!Number.isInteger(it.qty)||it.qty<1)return alert('Revisa producto y cantidad.');if(p.stock!==null&&p.stock<it.qty)return alert('No hay suficiente stock de '+p.name+'.');rows.push({p,qty:it.qty,price:+p.price})}
+ let dv=($('saleDate').value||todayStr());if(dv>todayStr())return alert('La fecha de la venta no puede ser futura.');
+ let when=saleDateValue(),total=rows.reduce((a,r)=>a+r.qty*r.price,0);
+ if(!confirm('Confirmar venta:\n'+c.name+'\n'+rows.map(r=>r.qty+' × '+r.p.name+' (S/ '+(r.qty*r.price).toFixed(2)+')').join('\n')+'\nTotal: S/ '+total.toFixed(2)+'\nPagó: S/ 0.00\nFecha: '+when.toLocaleDateString('es-PE')+'\n¿Guardar?'))return;
+ rows.forEach((r,i)=>{db.sales.push({id:++db.next,cid:c.id,pid:r.p.id,client:c.name,product:r.p.name,note:'',qty:r.qty,price:r.price,total:+(r.qty*r.price).toFixed(2),paid:0,date:when.toLocaleString('es-PE'),ts:when.getTime()+i});if(r.p.stock!==null)r.p.stock-=r.qty});
+ $('saleDate').value=todayStr();$('saleNote').value='';pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist();
+}
+function saveSale(data=null){if(data&&Array.isArray(data.items))return saveVoiceSale(data);if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');let cid=data?.cid??+$('saleClient').value,pid=data?.pid??+$('saleProduct').value,qty=Number(data?.qty??$('saleQty').value),price=Number(data?.price??$('salePrice').value),p=db.products.find(x=>x.id===pid),c=db.clients.find(x=>x.id===cid);if(!c||!p||!Number.isInteger(qty)||qty<1||!Number.isFinite(price)||price<0)return alert('Revisa cliente, producto, cantidad y precio.');if(p.stock!==null&&p.stock<qty)return alert('No hay suficiente stock.');let total=+(qty*price).toFixed(2),mode=$('salePayment').value,paid=mode==='1'?total:0;if(data)paid=0;if(!Number.isFinite(paid)||paid<0||paid>total)return alert('El monto pagado debe estar entre S/ 0.00 y el total de la venta.');
 let dv=($('saleDate').value||todayStr());if(dv>todayStr())return alert('La fecha de la venta no puede ser futura.');let when=saleDateValue();let note=data?'':String($('saleNote').value||'').trim().slice(0,60);if(!confirm(`Confirmar venta:\n${c.name}\n${qty} × ${p.name}${note?' ('+note+')':''}\nTotal: S/ ${total.toFixed(2)}\nPagó: S/ ${paid.toFixed(2)}\nFecha: ${when.toLocaleDateString('es-PE')}\n¿Guardar?`))return;
 db.sales.push({id:++db.next,cid,pid,client:c.name,product:p.name,note,qty,price,total,paid:+paid.toFixed(2),date:when.toLocaleString('es-PE'),ts:when.getTime()});$('saleDate').value=todayStr();$('saleNote').value='';if(p.stock!==null)p.stock-=qty;pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist()}
 let selectedDebtClient=null;
@@ -1205,10 +1216,35 @@ function startVoice(){
  if(first){$('heard').textContent='Estelita está hablando…';estelitaSpeak('Hola, dime el pedido.',begin);setTimeout(begin,12000)}
  else begin();
 }
-function parseVoice(raw){let t=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let client=db.clients.find(c=>t.includes(c.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));let product=db.products.find(p=>t.includes(p.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));
-let words={'un':1,'una':1,'uno':1,'dos':2,'tres':3,'cuatro':4,'cinco':5,'seis':6,'siete':7,'ocho':8,'nueve':9,'diez':10};let qty=1;let m=t.match(/\b(\d+)\b/);if(m)qty=+m[1];else for(let [w,n] of Object.entries(words))if(new RegExp('\\b'+w+'\\b').test(t)){qty=n;break}
-if(!client||!product){$('voicePreview').classList.remove('hidden');$('voicePreview').innerHTML=`<b>No pude identificar ${!client?'al cliente':'el producto'}.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
-let p=db.products.find(x=>x.id===product.id);pendingVoice={cid:client.id,pid:product.id,qty,price:+p.price};$('voicePreview').classList.remove('hidden');$('voicePreview').innerHTML=`<h3>¿Confirmas esta venta?</h3><p>Cliente: <b>${esc(client.name)}</b><br>Producto: <b>${esc(product.name)}</b><br>Cantidad: <b>${qty}</b><br>Precio: <b>S/ ${(+p.price).toFixed(2)}</b><br>Total: <b>S/ ${(qty*p.price).toFixed(2)}</b></p><button onclick="saveSale(pendingVoice)">Sí, guardar venta</button> <button class="secondary" onclick="pendingVoice=null;$('voicePreview').classList.add('hidden');estelitaSpeak('De acuerdo. He cancelado la operación.')">Cancelar</button>`;estelitaSpeak('Encontré al cliente '+client.name+' y el producto '+product.name+'. '+qty+' unidad. El total es '+(qty*p.price).toFixed(2)+' soles. ¿Confirmas la venta?') }
+function parseVoice(raw){
+ pendingVoice=null;
+ const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ let t=norm(raw);
+ let client=db.clients.find(c=>t.includes(norm(c.name)));
+ const words={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+ let used=[],found=[];
+ [...db.products].sort((x,y)=>y.name.length-x.name.length).forEach(p=>{
+  let n=norm(p.name).trim();if(!n)return;
+  let i=-1,from=0;
+  while((i=t.indexOf(n,from))>=0){
+   if(!used.some(r=>i<r[1]&&i+n.length>r[0])){used.push([i,i+n.length]);found.push({p,i,end:i+n.length});break}
+   from=i+1;
+  }
+ });
+ found.sort((x,y)=>x.i-y.i);
+ let items=found.map((f,k)=>{
+  let seg=t.slice(k?found[k-1].end:0,f.i),qty=1,re=/\b(\d+|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g,m,last=null;
+  while((m=re.exec(seg)))last=m[1];
+  if(last)qty=/^\d+$/.test(last)?+last:words[last];
+  return {pid:f.p.id,name:f.p.name,qty:Math.max(1,qty),price:+f.p.price};
+ });
+ if(!client||!items.length){$('voicePreview').classList.remove('hidden');$('voicePreview').innerHTML=`<b>No pude identificar ${!client?'al cliente':'el producto'}.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
+ pendingVoice={cid:client.id,items:items.map(({pid,qty,price})=>({pid,qty,price}))};
+ let total=items.reduce((a,i)=>a+i.qty*i.price,0);
+ $('voicePreview').classList.remove('hidden');
+ $('voicePreview').innerHTML=`<h3>¿Confirmas esta venta?</h3><p>Cliente: <b>${esc(client.name)}</b><br>${items.map(i=>`${i.qty} × <b>${esc(i.name)}</b> · S/ ${(i.qty*i.price).toFixed(2)}`).join('<br>')}<br>Total: <b>S/ ${total.toFixed(2)}</b></p><button onclick="saveSale(pendingVoice)">Sí, guardar venta</button> <button class="secondary" onclick="pendingVoice=null;$('voicePreview').classList.add('hidden');estelitaSpeak('De acuerdo. He cancelado la operación.')">Cancelar</button>`;
+ estelitaSpeak('Encontré al cliente '+client.name+'. '+items.map(i=>i.qty+' '+i.name).join(', y ')+'. El total es '+total.toFixed(2)+' soles. ¿Confirmas la venta?');
+}
 </script>
 <script type="module">
 (async()=>{
