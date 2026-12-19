@@ -377,6 +377,7 @@ body:has(#login:not(.hidden)) #login>button{min-height:52px;margin-top:12px;bord
 <button class="voice" onclick="startVoice()"><span class="mic-dot"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span> Dictar Venta</button>
 <p id="heard">Pulsa el micrófono. Prueba decir: “agrégame un desayuno para el cliente Jhon”.</p>
 <div id="voicePreview" class="card hidden"></div>
+<div id="pendingOrders"></div>
 <div class="row"><label>Cliente<br><select id="saleClient"></select></label><label>Producto<br><input id="saleProductSearch" type="search" placeholder="🔍 Buscar producto…" autocomplete="off" oninput="filterSaleProducts()"><select id="saleProduct" onchange="updateTotal()"></select><small id="saleProductCount" class="muted"></small></label></div>
 <label>Detalle (opcional)<br><input id="saleNote" maxlength="60" placeholder="Ej: arroz con pato" autocomplete="off"></label>
 <div class="row qty-price"><label>Cantidad<br><input id="saleQty" type="number" min="1" value="1" oninput="updateTotal()"></label><label>Precio unitario (S/)<br><input id="salePrice" type="number" min="0" step=".01" oninput="updateTotal()"></label></div>
@@ -403,7 +404,7 @@ db.clients=Array.isArray(db.clients)?db.clients:[];
 db.products=Array.isArray(db.products)?db.products:[];
 db.sales=Array.isArray(db.sales)?db.sales:[];
 db.cancelledClients=db.cancelledClients&&typeof db.cancelledClients==='object'?db.cancelledClients:{};
-db.payments=Array.isArray(db.payments)?db.payments:[];db.abonos=Array.isArray(db.abonos)?db.abonos:[];db.payConfig=db.payConfig&&typeof db.payConfig==='object'?db.payConfig:{};
+db.payments=Array.isArray(db.payments)?db.payments:[];db.abonos=Array.isArray(db.abonos)?db.abonos:[];db.pendingOrders=Array.isArray(db.pendingOrders)?db.pendingOrders:[];db.payConfig=db.payConfig&&typeof db.payConfig==='object'?db.payConfig:{};
 Object.keys(db.cancelledClients).forEach(k=>{if(!db.cancelledClients[k])return;let cs=db.sales.filter(s=>String(s.cid)===String(k));if(cs.length&&cs.reduce((a,s)=>a+(s.total-s.paid),0)<0.005)cs.forEach(s=>{if(s.cancelled===undefined)s.cancelled=true})});
 let maxId=Math.max(0,...db.clients.map(x=>Number(x.id)||0),...db.products.map(x=>Number(x.id)||0),...db.sales.map(x=>Number(x.id)||0));
 db.next=Math.max(Number(db.next)||0,maxId);
@@ -548,7 +549,7 @@ function initLoginRole(){
 }
 document.addEventListener('DOMContentLoaded',initLoginRole);setTimeout(initLoginRole,0);
 function tab(t){if(current?.role!=='admin')return;['clientHome','sale','clients','products','debts','settings'].forEach(x=>$(x).classList.toggle('hidden',x!==t));if(t==='settings'){if(current?.role!=='admin'){alert('Solo el administrador puede entrar aquí.');tab('sale');return}$('adminNewUser').value=window.cloud.email();$('adminNewUser').readOnly=true;$('adminNewPass').value='';fillPayConfig();updatePaySummary();fillVoiceSelect();}}
-function refresh(){fillSelects();renderClients();renderProducts();renderDebts();updateTotal();$('adminTab').classList.toggle('hidden',current?.role!=='admin');if(current?.role==='client')renderClientHome();}
+function refresh(){fillSelects();renderClients();renderProducts();renderDebts();renderPendingOrders();updateTotal();$('adminTab').classList.toggle('hidden',current?.role!=='admin');if(current?.role==='client')renderClientHome();}
 function fillSelects(){let clients=current?.role==='client'?db.clients.filter(c=>c.id===current.id):db.clients;
 ['saleClient'].forEach(id=>{let el=$(id),old=el.value;el.innerHTML=clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if([...el.options].some(o=>o.value===old))el.value=old});
 let sp=$('saleProduct'),old=sp.value,term=$('saleProductSearch')?$('saleProductSearch').value:'',list=db.products.filter(p=>productMatches(p,term));sp.innerHTML=list.length?list.map(p=>`<option value="${p.id}">${esc(p.name)} — S/ ${Number(p.price).toFixed(2)}</option>`).join(''):'<option value="" disabled selected>Sin resultados</option>';if([...sp.options].some(o=>o.value===old))sp.value=old;if(term.trim()&&list.length&&!(list.some(p=>String(p.id)===old)))sp.selectedIndex=0;let ct=$('saleProductCount');if(ct)ct.textContent=term.trim()?(list.length+' resultado'+(list.length===1?'':'s')):'';selectProductPrice()}
@@ -563,9 +564,9 @@ async function cloudAccounts(){try{let errs=await window.cloud.ensureAccounts();
 function addProduct(){if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');let name=$('prodName').value.trim(),price=Number($('prodPrice').value),stock=$('prodStock').value===''?null:Number($('prodStock').value);if(!name||$('prodPrice').value===''||!Number.isFinite(price)||price<0)return alert('Ingresa un nombre y un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');db.products.push({id:++db.next,name,desc:$('prodDesc').value.trim(),price,stock});['prodName','prodDesc','prodPrice','prodStock'].forEach(x=>$(x).value='');persist()}
 
 function ensureEditModal(){if($('editModal'))return;let d=document.createElement('div');d.id='editModal';d.className='edit-modal hidden';d.innerHTML='<div class="edit-modal-card"><h2 id="editModalTitle">Editar</h2><div id="editModalFields"></div><div class="edit-modal-actions"><button type="button" class="secondary" onclick="closeEditModal()">Cancelar</button><button type="button" onclick="saveEditModal()">Guardar cambios</button></div></div>';document.body.appendChild(d)}
-function openEditModal(type,id){ensureEditModal();let fields=$('editModalFields'),title=$('editModalTitle');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return;title.textContent='Editar producto';fields.innerHTML=`<label>Nombre del producto<input id="editName" value="${esc(p.name)}" maxlength="100"></label><label>Descripción<input id="editDesc" value="${esc(p.desc||'')}" maxlength="250"></label><label>Precio (S/)<input id="editPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(p.price)}"></label><label>Stock (deja vacío si no lo controlas)<input id="editStock" type="number" min="0" step="1" inputmode="numeric" value="${p.stock===null?'':Number(p.stock)}"></label>`;}else{let c=db.clients.find(x=>x.id===id);if(!c)return;title.textContent='Editar cliente';fields.innerHTML=`<label>Nombre del cliente<input id="editName" value="${esc(c.name)}" maxlength="100"></label><label>Usuario<input id="editUser" value="${esc(c.user)}" maxlength="60" autocomplete="off"></label><label>Contraseña<input id="editPass" type="text" value="${esc(c.pass)}" maxlength="100" autocomplete="off"></label>`;}let m=$('editModal');m.dataset.type=type;m.dataset.id=String(id);m.classList.remove('hidden');if(!editHist)editHist=pushHist();setTimeout(()=> $('editName')?.focus(),50)}
+function openEditModal(type,id){ensureEditModal();let fields=$('editModalFields'),title=$('editModalTitle');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return;title.textContent='Editar producto';fields.innerHTML=`<label>Nombre del producto<input id="editName" value="${esc(p.name)}" maxlength="100"></label><label>Descripción<input id="editDesc" value="${esc(p.desc||'')}" maxlength="250"></label><label>Precio (S/)<input id="editPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(p.price)}"></label><label>También se dice (opcional, separa con comas)<input id="editAlias" value="${esc((Array.isArray(p.alias)?p.alias:[]).join(', '))}" maxlength="200" placeholder="Ej: esporei, esporey" autocomplete="off"></label><label>Stock (deja vacío si no lo controlas)<input id="editStock" type="number" min="0" step="1" inputmode="numeric" value="${p.stock===null?'':Number(p.stock)}"></label>`;}else{let c=db.clients.find(x=>x.id===id);if(!c)return;title.textContent='Editar cliente';fields.innerHTML=`<label>Nombre del cliente<input id="editName" value="${esc(c.name)}" maxlength="100"></label><label>Usuario<input id="editUser" value="${esc(c.user)}" maxlength="60" autocomplete="off"></label><label>Contraseña<input id="editPass" type="text" value="${esc(c.pass)}" maxlength="100" autocomplete="off"></label>`;}let m=$('editModal');m.dataset.type=type;m.dataset.id=String(id);m.classList.remove('hidden');if(!editHist)editHist=pushHist();setTimeout(()=> $('editName')?.focus(),50)}
 function closeEditModal(){let m=$('editModal');if(!m||m.classList.contains('hidden'))return;if(editHist){history.back();return}m.classList.add('hidden')}
-function saveEditModal(){let m=$('editModal'),type=m?.dataset.type,id=Number(m?.dataset.id);if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return closeEditModal();let name=$('editName').value.trim(),desc=$('editDesc').value.trim(),priceText=$('editPrice').value,price=Number(priceText),stockText=$('editStock').value.trim(),stock=stockText===''?null:Number(stockText);if(!name)return alert('Escribe el nombre del producto.');if(priceText===''||!Number.isFinite(price)||price<0)return alert('Ingresa un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');Object.assign(p,{name,desc,price,stock});}else if(type==='client'){let c=db.clients.find(x=>x.id===id);if(!c)return closeEditModal();let name=$('editName').value.trim(),user=$('editUser').value.trim(),pass=$('editPass').value;if(!name)return alert('Escribe el nombre del cliente.');if(!user)return alert('Escribe el usuario del cliente.');if(!pass.trim())return alert('Escribe una contraseña.');if(db.clients.some(x=>x.id!==id&&String(x.user).toLowerCase()===user.toLowerCase()))return alert('Ese usuario ya está asignado a otro cliente.');Object.assign(c,{name,user,pass});}else return closeEditModal();closeEditModal();persist();if(type==='client')cloudAccounts();alert(type==='product'?'Producto actualizado correctamente.':'Datos del cliente actualizados correctamente.')}
+function saveEditModal(){let m=$('editModal'),type=m?.dataset.type,id=Number(m?.dataset.id);if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return closeEditModal();let alias=($('editAlias')?.value||'').split(',').map(x=>x.trim()).filter(Boolean),name=$('editName').value.trim(),desc=$('editDesc').value.trim(),priceText=$('editPrice').value,price=Number(priceText),stockText=$('editStock').value.trim(),stock=stockText===''?null:Number(stockText);if(!name)return alert('Escribe el nombre del producto.');if(priceText===''||!Number.isFinite(price)||price<0)return alert('Ingresa un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');Object.assign(p,{name,desc,price,stock,alias});}else if(type==='client'){let c=db.clients.find(x=>x.id===id);if(!c)return closeEditModal();let name=$('editName').value.trim(),user=$('editUser').value.trim(),pass=$('editPass').value;if(!name)return alert('Escribe el nombre del cliente.');if(!user)return alert('Escribe el usuario del cliente.');if(!pass.trim())return alert('Escribe una contraseña.');if(db.clients.some(x=>x.id!==id&&String(x.user).toLowerCase()===user.toLowerCase()))return alert('Ese usuario ya está asignado a otro cliente.');Object.assign(c,{name,user,pass});}else return closeEditModal();closeEditModal();persist();if(type==='client')cloudAccounts();alert(type==='product'?'Producto actualizado correctamente.':'Datos del cliente actualizados correctamente.')}
 let rowOpen={};
 function toggleRow(key,el){rowOpen[key]=!rowOpen[key];let a=el.querySelector('.row-actions');if(a)a.classList.toggle('hidden',!rowOpen[key])}
 function renderClients(){$('clientList').innerHTML='<h3>Clientes registrados</h3>'+(db.clients.length?'<p class="muted"><small>Toca un cliente para editarlo o eliminarlo.</small></p>':'')+db.clients.map(c=>`<div class="card tap-card" onclick="toggleRow('c${c.id}',this)"><b>${esc(c.name)}</b> <small>(${esc(c.user)})</small><br><small>Contraseña: <b>${esc(c.pass)}</b></small><div class="client-actions row-actions${rowOpen['c'+c.id]?'':' hidden'}"><button onclick="event.stopPropagation();editClient(${c.id})">Editar cliente</button><button type="button" class="danger" onclick="event.stopPropagation();deleteClient(${c.id})">Eliminar cliente</button></div></div>`).join('')||'No hay clientes registrados.'}
@@ -596,7 +597,7 @@ function editClient(id){if(current?.role!=='admin')return alert('Acción solo di
 function renderProducts(){let term=$('productSearch')?$('productSearch').value:'',list=db.products.filter(p=>productMatches(p,term));$('productList').innerHTML='<h3>Productos registrados'+(term.trim()?' ('+list.length+')':'')+'</h3>'+(list.length?'<p class="muted"><small>Toca un producto para editarlo o eliminarlo.</small></p>':'')+list.map(p=>`<div class="card tap-card" onclick="toggleRow('p${p.id}',this)"><b>${esc(p.name)}</b> — S/ ${Number(p.price).toFixed(2)} ${p.stock===null?'':'— Stock: '+p.stock}<br><small>${esc(p.desc||'Sin descripción')}</small><div class="client-actions row-actions${rowOpen['p'+p.id]?'':' hidden'}"><button onclick="event.stopPropagation();editProduct(${p.id})">Editar</button><button class="danger" onclick="event.stopPropagation();delProduct(${p.id})">Eliminar</button></div></div>`).join('')||(term.trim()?'No se encontró ningún producto con esa búsqueda.':'No hay productos registrados.')}
 function editProduct(id){if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');let p=db.products.find(x=>x.id===id);if(!p)return;openEditModal('product',id)}
 function delProduct(id){if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');let used=db.sales.some(s=>s.pid===id);if(!confirm(used?'Este producto aparece en ventas anteriores. Se conservará el historial, pero ya no estará disponible para nuevas ventas. ¿Eliminarlo?':'¿Eliminar este producto?'))return;db.products=db.products.filter(p=>p.id!==id);persist()}
-function saveVoiceSale(d){
+function saveVoiceSale(d,pendingId){
  if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');
  let c=db.clients.find(x=>x.id===d.cid);if(!c)return alert('Revisa el cliente.');
  let rows=[];
@@ -605,6 +606,7 @@ function saveVoiceSale(d){
  let when=saleDateValue(),total=rows.reduce((a,r)=>a+r.qty*r.price,0);
  if(!confirm('Confirmar venta:\n'+c.name+'\n'+rows.map(r=>r.qty+' × '+r.p.name+' (S/ '+(r.qty*r.price).toFixed(2)+')').join('\n')+'\nTotal: S/ '+total.toFixed(2)+'\nPagó: S/ 0.00\nFecha: '+when.toLocaleDateString('es-PE')+'\n¿Guardar?'))return;
  rows.forEach((r,i)=>{db.sales.push({id:++db.next,cid:c.id,pid:r.p.id,client:c.name,product:r.p.name,note:'',qty:r.qty,price:r.price,total:+(r.qty*r.price).toFixed(2),paid:0,date:when.toLocaleString('es-PE'),ts:when.getTime()+i});if(r.p.stock!==null)r.p.stock-=r.qty});
+ if(pendingId)db.pendingOrders=db.pendingOrders.filter(x=>x.id!==pendingId);
  $('saleDate').value=todayStr();$('saleNote').value='';pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist();
 }
 function saveSale(data=null){if(data&&Array.isArray(data.items))return saveVoiceSale(data);if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');let cid=data?.cid??+$('saleClient').value,pid=data?.pid??+$('saleProduct').value,qty=Number(data?.qty??$('saleQty').value),price=Number(data?.price??$('salePrice').value),p=db.products.find(x=>x.id===pid),c=db.clients.find(x=>x.id===cid);if(!c||!p||!Number.isInteger(qty)||qty<1||!Number.isFinite(price)||price<0)return alert('Revisa cliente, producto, cantidad y precio.');if(p.stock!==null&&p.stock<qty)return alert('No hay suficiente stock.');let total=+(qty*price).toFixed(2),mode=$('salePayment').value,paid=mode==='1'?total:0;if(data)paid=0;if(!Number.isFinite(paid)||paid<0||paid>total)return alert('El monto pagado debe estar entre S/ 0.00 y el total de la venta.');
@@ -1216,21 +1218,87 @@ function startVoice(){
  if(first){$('heard').textContent='Estelita está hablando…';estelitaSpeak('Hola, dime el pedido.',begin);setTimeout(begin,12000)}
  else begin();
 }
-function parseVoice(raw){
+function vnorm(x){return String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function clientKey(x){
+ let s=vnorm(x).replace(/[^a-z0-9]/g,'');
+ s=s.replace(/ph/g,'f').replace(/ch/g,'X').replace(/sh/g,'X').replace(/h/g,'')
+  .replace(/qu/g,'k').replace(/gu(?=[ei])/g,'g').replace(/g(?=[ei])/g,'j').replace(/c(?=[ei])/g,'s').replace(/c/g,'k')
+  .replace(/z/g,'s').replace(/v/g,'b').replace(/w/g,'u').replace(/ll/g,'y').replace(/^y(?=[aeiou])/,'j').replace(/y/g,'i')
+  .replace(/x/g,'s').replace(/X/g,'x');
+ return s.replace(/(.)\1+/g,'$1');
+}
+function lev(a,b){let m=a.length,n=b.length,d=[];for(let i=0;i<=m;i++){d[i]=[i]}for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+const V_NUM=new Set(['un','una','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez']);
+const V_FILL=new Set('para el la los las de del y e o u cliente clienta agrega agregame agregar agregue anota anotame anotar apunta apuntame pon ponme poner dame da venta vende vendeme registra registrame registrar anade anademe suma sumame sumale a al con mas otro otra otros otras por favor porfa que quiero necesito hola gracias tambien ademas en su sus mi mis me te lo le les pedido cuenta fiado fiada fia unidad unidades botella botellas vaso vasos porcion porciones plato platos paquete paquetes bolsa bolsas caja cajas taza tazas lata latas pieza piezas sol soles es son fue hoy ayer'.split(' '));
+const vIgnored=w=>V_NUM.has(w)||V_FILL.has(w)||/^\d+$/.test(w);
+function prodKey(x){return clientKey(x).replace(/^e(?=s[^aeiou])/,'')}
+function vTokens(t){let a=[],re=/[a-z0-9]+/g,m;while((m=re.exec(t)))a.push({w:m[0],s:m.index,e:m.index+m[0].length});return a}
+function vTol(n){return n<=3?0:n<=7?1:2}
+function findClientFuzzy(tokens,used){
+ const free=tokens.filter(tk=>!used.some(r=>tk.s<r[1]&&tk.e>r[0]));
+ let all=[];
+ for(const c of db.clients){
+  const nt=vnorm(c.name).split(/\s+/).filter(Boolean),k=nt.length||1,target=clientKey(nt.join(''));
+  if(!target)continue;
+  const tol=vTol(target.length);
+  let bestC=null,rng=null;
+  for(let sz=1;sz<=k;sz++)for(let i=0;i+sz<=free.length;i++){
+   const w=free.slice(i,i+sz);
+   if(w.some(x=>vIgnored(x.w)))continue;
+   const ws=w.map(x=>x.w),d=(sz===k&&ws.join(' ')===nt.join(' '))?-1:lev(clientKey(ws.join('')),target);
+   if(d<=tol&&(bestC===null||d<bestC)){bestC=d;rng=[w[0].s,w[w.length-1].e]}
+  }
+  if(bestC!==null)all.push({c,d:bestC,len:target.length,rng});
+ }
+ if(!all.length)return null;
+ all.sort((x,y)=>x.d-y.d||y.len-x.len);
+ const top=all[0];
+ return {client:top.c,range:top.rng,others:all.filter(x=>x!==top&&x.d<=top.d).map(x=>x.c.name)};
+}
+function parseVoice(raw,skip){
+ skip=skip||[];window.__voiceRaw=raw;window.__skip=skip;
  pendingVoice=null;
- const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- let t=norm(raw);
- let client=db.clients.find(c=>t.includes(norm(c.name)));
+ const t=vnorm(raw),tokens=vTokens(t);
  const words={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+ const inUsed=(tk,u)=>u.some(r=>tk.s<r[1]&&tk.e>r[0]);
  let used=[],found=[];
- [...db.products].sort((x,y)=>y.name.length-x.name.length).forEach(p=>{
-  let n=norm(p.name).trim();if(!n)return;
+ // 1) nombre o "cómo lo dices" exacto
+ const variants=[];
+ db.products.forEach(p=>[p.name,...(Array.isArray(p.alias)?p.alias:[])].forEach(v=>{const n=vnorm(v).trim();if(n)variants.push({p,n})}));
+ variants.sort((x,y)=>y.n.length-x.n.length).forEach(v=>{
+  if(found.some(f=>f.p===v.p))return;
   let i=-1,from=0;
-  while((i=t.indexOf(n,from))>=0){
-   if(!used.some(r=>i<r[1]&&i+n.length>r[0])){used.push([i,i+n.length]);found.push({p,i,end:i+n.length});break}
+  while((i=t.indexOf(v.n,from))>=0){
+   if(!used.some(r=>i<r[1]&&i+v.n.length>r[0])){used.push([i,i+v.n.length]);found.push({p:v.p,i,end:i+v.n.length});break}
    from=i+1;
   }
  });
+ // 2) cliente (nombres parecidos)
+ let cm=findClientFuzzy(tokens,used);
+ if(cm&&cm.range)used.push(cm.range);
+ // 3) productos que suenan parecido
+ {
+  const free=tokens.filter(tk=>!inUsed(tk,used)&&!vIgnored(tk.w)&&!skip.includes(tk.w));
+  let cands=[];
+  db.products.forEach(p=>{
+   if(found.some(f=>f.p===p))return;
+   [p.name,...(Array.isArray(p.alias)?p.alias:[])].forEach(v=>{
+    const vk=prodKey(v);if(vk.length<4)return;const tol=vTol(vk.length);
+    for(let sz=1;sz<=2;sz++)for(let i=0;i+sz<=free.length;i++){
+     const w=free.slice(i,i+sz);
+     if(sz===2&&w[1].s-w[0].e>2)continue;
+     const d=lev(prodKey(w.map(x=>x.w).join('')),vk);
+     if(d<=tol)cands.push({p,d,rng:[w[0].s,w[w.length-1].e],sz});
+    }
+   });
+  });
+  cands.sort((x,y)=>x.d-y.d||y.sz-x.sz);
+  cands.forEach(c=>{
+   if(found.some(f=>f.p===c.p))return;
+   if(used.some(r=>c.rng[0]<r[1]&&c.rng[1]>r[0]))return;
+   used.push(c.rng);found.push({p:c.p,i:c.rng[0],end:c.rng[1]});
+  });
+ }
  found.sort((x,y)=>x.i-y.i);
  let items=found.map((f,k)=>{
   let seg=t.slice(k?found[k-1].end:0,f.i),qty=1,re=/\b(\d+|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/g,m,last=null;
@@ -1238,13 +1306,59 @@ function parseVoice(raw){
   if(last)qty=/^\d+$/.test(last)?+last:words[last];
   return {pid:f.p.id,name:f.p.name,qty:Math.max(1,qty),price:+f.p.price};
  });
- if(!client||!items.length){$('voicePreview').classList.remove('hidden');$('voicePreview').innerHTML=`<b>No pude identificar ${!client?'al cliente':'el producto'}.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
- pendingVoice={cid:client.id,items:items.map(({pid,qty,price})=>({pid,qty,price}))};
+ const box=$('voicePreview');
+ if(!cm){box.classList.remove('hidden');box.innerHTML=`<b>No pude identificar al cliente.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
+ // 4) palabras que no reconocí (posible producto nuevo)
+ const left=tokens.filter(tk=>!inUsed(tk,used)&&!vIgnored(tk.w)&&!skip.includes(tk.w));
+ let unknown=null;
+ if(!items.length){if(left.length)unknown=left.map(x=>x.w).join(' ')}
+ else{
+  for(const tk of left){
+   const idx=tokens.indexOf(tk);
+   for(let j=idx-1;j>=0&&j>=idx-3;j--){const pw=tokens[j].w;if(V_NUM.has(pw)||/^\d+$/.test(pw)){unknown=tk.w;break}if(!vIgnored(pw))break}
+   if(unknown)break;
+  }
+ }
+ if(unknown){
+  box.classList.remove('hidden');
+  box.innerHTML=`<b>No reconocí «${esc(unknown)}».</b><p>¿Qué producto es? Toca el correcto y Estelita lo recordará.</p><div class="row">${db.products.map(p=>`<button type="button" onclick="learnAlias('${unknown}',${p.id})">${esc(p.name)}</button>`).join('')}</div><button type="button" class="secondary" style="margin-top:8px" onclick="skipWord('${unknown}')">${items.length?'Ignorar esa palabra':'Cancelar'}</button>`;
+  return;
+ }
+ if(!items.length){box.classList.remove('hidden');box.innerHTML=`<b>No pude identificar el producto.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
+ db.pendingOrders.unshift({id:Date.now(),cid:cm.client.id,items:items.map(({pid,qty})=>({pid,qty})),heard:String(raw),amb:cm.others});
+ box.classList.add('hidden');
  let total=items.reduce((a,i)=>a+i.qty*i.price,0);
- $('voicePreview').classList.remove('hidden');
- $('voicePreview').innerHTML=`<h3>¿Confirmas esta venta?</h3><p>Cliente: <b>${esc(client.name)}</b><br>${items.map(i=>`${i.qty} × <b>${esc(i.name)}</b> · S/ ${(i.qty*i.price).toFixed(2)}`).join('<br>')}<br>Total: <b>S/ ${total.toFixed(2)}</b></p><button onclick="saveSale(pendingVoice)">Sí, guardar venta</button> <button class="secondary" onclick="pendingVoice=null;$('voicePreview').classList.add('hidden');estelitaSpeak('De acuerdo. He cancelado la operación.')">Cancelar</button>`;
- estelitaSpeak('Encontré al cliente '+client.name+'. '+items.map(i=>i.qty+' '+i.name).join(', y ')+'. El total es '+total.toFixed(2)+' soles. ¿Confirmas la venta?');
+ persist();
+ estelitaSpeak('Encontré al cliente '+cm.client.name+'. '+items.map(i=>i.qty+' '+i.name).join(', y ')+'. El total es '+total.toFixed(2)+' soles. ¿Confirmas la venta?');
 }
+function learnAlias(word,pid){
+ let p=db.products.find(x=>x.id===pid);if(!p)return;
+ p.alias=Array.isArray(p.alias)?p.alias:[];
+ if(!p.alias.includes(word))p.alias.push(word);
+ $('voicePreview').classList.add('hidden');
+ persist();
+ parseVoice(window.__voiceRaw||'',window.__skip||[]);
+}
+function skipWord(word){
+ let raw=window.__voiceRaw||'';
+ if(!db.products.length||!raw){$('voicePreview').classList.add('hidden');return}
+ $('voicePreview').classList.add('hidden');
+ parseVoice(raw,[...(window.__skip||[]),word]);
+}
+function renderPendingOrders(){
+ const box=$('pendingOrders');if(!box)return;
+ if(current?.role!=='admin'||!db.pendingOrders.length){box.innerHTML='';return}
+ box.innerHTML='<h3 style="margin:14px 0 6px">Pedidos por confirmar ('+db.pendingOrders.length+')</h3>'+db.pendingOrders.map(o=>{
+  const c=db.clients.find(x=>x.id===o.cid);
+  const rows=o.items.map(it=>({p:db.products.find(x=>x.id===it.pid),qty:it.qty}));
+  const bad=!c||rows.some(r=>!r.p);
+  let total=0;
+  const lines=rows.map(r=>{if(!r.p)return '⚠️ producto eliminado';const sub=r.qty*r.p.price;total+=sub;return `${r.qty} × <b>${esc(r.p.name)}</b> · S/ ${sub.toFixed(2)}`}).join('<br>');
+  return `<div class="card" style="margin:8px 0"><b>${c?esc(c.name):'⚠️ Cliente eliminado'}</b><br>${lines}<br>Total: <b>S/ ${total.toFixed(2)}</b>${o.amb&&o.amb.length?`<br><small>⚠️ También hay clientes parecidos: ${o.amb.map(esc).join(', ')}. Verifica el cliente.</small>`:''}<br><small class="muted">Escuché: “${esc(o.heard||'')}”</small><div class="row" style="margin-top:8px">${bad?'':`<button onclick="confirmPending(${o.id})">Sí, guardar venta</button>`}<button class="secondary" onclick="cancelPending(${o.id})">Cancelar</button></div></div>`;
+ }).join('');
+}
+function confirmPending(id){let o=db.pendingOrders.find(x=>x.id===id);if(!o)return;saveVoiceSale({cid:o.cid,items:o.items.map(i=>({pid:i.pid,qty:i.qty}))},id)}
+function cancelPending(id){db.pendingOrders=db.pendingOrders.filter(x=>x.id!==id);persist();estelitaSpeak('De acuerdo. Pedido cancelado.')}
 </script>
 <script type="module">
 (async()=>{
