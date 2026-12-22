@@ -44,8 +44,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <h2>1. Preparar el dictador</h2>
   <label for="model">Modelo</label>
   <select id="model">
-    <option value="Xenova/whisper-base">Rápido: base (descarga unos 80 MB)</option>
-    <option value="Xenova/whisper-small">Mejor: small (descarga unos 250 MB, más lento)</option>
+    <option value="Xenova/whisper-tiny">Muy rápido: tiny (unos 40 MB, entiende menos)</option>
+    <option value="Xenova/whisper-base">Normal: base (unos 80 MB)</option>
+    <option value="Xenova/whisper-small">Mejor: small (unos 250 MB, más lento)</option>
   </select>
   <label style="font-weight:600"><input type="checkbox" id="gpu"> Usar el acelerador gráfico (experimental, no todos los celulares lo permiten)</label>
   <div class="row"><button id="load">Preparar dictador</button></div>
