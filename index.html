@@ -564,9 +564,9 @@ async function cloudAccounts(){try{let errs=await window.cloud.ensureAccounts();
 function addProduct(){if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');let name=$('prodName').value.trim(),price=Number($('prodPrice').value),stock=$('prodStock').value===''?null:Number($('prodStock').value);if(!name||$('prodPrice').value===''||!Number.isFinite(price)||price<0)return alert('Ingresa un nombre y un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');db.products.push({id:++db.next,name,desc:$('prodDesc').value.trim(),price,stock});['prodName','prodDesc','prodPrice','prodStock'].forEach(x=>$(x).value='');persist()}
 
 function ensureEditModal(){if($('editModal'))return;let d=document.createElement('div');d.id='editModal';d.className='edit-modal hidden';d.innerHTML='<div class="edit-modal-card"><h2 id="editModalTitle">Editar</h2><div id="editModalFields"></div><div class="edit-modal-actions"><button type="button" class="secondary" onclick="closeEditModal()">Cancelar</button><button type="button" onclick="saveEditModal()">Guardar cambios</button></div></div>';document.body.appendChild(d)}
-function openEditModal(type,id){ensureEditModal();let fields=$('editModalFields'),title=$('editModalTitle');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return;title.textContent='Editar producto';fields.innerHTML=`<label>Nombre del producto<input id="editName" value="${esc(p.name)}" maxlength="100"></label><label>Descripción<input id="editDesc" value="${esc(p.desc||'')}" maxlength="250"></label><label>Precio (S/)<input id="editPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(p.price)}"></label><label>También se dice (opcional, separa con comas)<input id="editAlias" value="${esc((Array.isArray(p.alias)?p.alias:[]).join(', '))}" maxlength="200" placeholder="Ej: esporei, esporey" autocomplete="off"></label><label>Stock (deja vacío si no lo controlas)<input id="editStock" type="number" min="0" step="1" inputmode="numeric" value="${p.stock===null?'':Number(p.stock)}"></label>`;}else{let c=db.clients.find(x=>x.id===id);if(!c)return;title.textContent='Editar cliente';fields.innerHTML=`<label>Nombre del cliente<input id="editName" value="${esc(c.name)}" maxlength="100"></label><label>Usuario<input id="editUser" value="${esc(c.user)}" maxlength="60" autocomplete="off"></label><label>Contraseña<input id="editPass" type="text" value="${esc(c.pass)}" maxlength="100" autocomplete="off"></label>`;}let m=$('editModal');m.dataset.type=type;m.dataset.id=String(id);m.classList.remove('hidden');if(!editHist)editHist=pushHist();setTimeout(()=> $('editName')?.focus(),50)}
+function openEditModal(type,id){ensureEditModal();let fields=$('editModalFields'),title=$('editModalTitle');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return;title.textContent='Editar producto';fields.innerHTML=`<label>Nombre del producto<input id="editName" value="${esc(p.name)}" maxlength="100"></label><label>Descripción<input id="editDesc" value="${esc(p.desc||'')}" maxlength="250"></label><label>Precio (S/)<input id="editPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(p.price)}"></label><label>También se dice (opcional, separa con comas)<input id="editAlias" value="${esc((Array.isArray(p.alias)?p.alias:[]).join(', '))}" maxlength="200" placeholder="Ej: esporei, esporey" autocomplete="off"></label><label>Stock (deja vacío si no lo controlas)<input id="editStock" type="number" min="0" step="1" inputmode="numeric" value="${p.stock===null?'':Number(p.stock)}"></label>`;}else{let c=db.clients.find(x=>x.id===id);if(!c)return;title.textContent='Editar cliente';fields.innerHTML=`<label>Nombre del cliente<input id="editName" value="${esc(c.name)}" maxlength="100"></label><label>Usuario<input id="editUser" value="${esc(c.user)}" maxlength="60" autocomplete="off"></label><label>Contraseña<input id="editPass" type="text" value="${esc(c.pass)}" maxlength="100" autocomplete="off"></label><label>También se dice (opcional, separa con comas)<input id="editAlias" value="${esc((Array.isArray(c.alias)?c.alias:[]).join(', '))}" maxlength="200" placeholder="Ej: breiner, brayner" autocomplete="off"></label>`;}let m=$('editModal');m.dataset.type=type;m.dataset.id=String(id);m.classList.remove('hidden');if(!editHist)editHist=pushHist();setTimeout(()=> $('editName')?.focus(),50)}
 function closeEditModal(){let m=$('editModal');if(!m||m.classList.contains('hidden'))return;if(editHist){history.back();return}m.classList.add('hidden')}
-function saveEditModal(){let m=$('editModal'),type=m?.dataset.type,id=Number(m?.dataset.id);if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return closeEditModal();let alias=($('editAlias')?.value||'').split(',').map(x=>x.trim()).filter(Boolean),name=$('editName').value.trim(),desc=$('editDesc').value.trim(),priceText=$('editPrice').value,price=Number(priceText),stockText=$('editStock').value.trim(),stock=stockText===''?null:Number(stockText);if(!name)return alert('Escribe el nombre del producto.');if(priceText===''||!Number.isFinite(price)||price<0)return alert('Ingresa un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');Object.assign(p,{name,desc,price,stock,alias});}else if(type==='client'){let c=db.clients.find(x=>x.id===id);if(!c)return closeEditModal();let name=$('editName').value.trim(),user=$('editUser').value.trim(),pass=$('editPass').value;if(!name)return alert('Escribe el nombre del cliente.');if(!user)return alert('Escribe el usuario del cliente.');if(!pass.trim())return alert('Escribe una contraseña.');if(db.clients.some(x=>x.id!==id&&String(x.user).toLowerCase()===user.toLowerCase()))return alert('Ese usuario ya está asignado a otro cliente.');Object.assign(c,{name,user,pass});}else return closeEditModal();closeEditModal();persist();if(type==='client')cloudAccounts();alert(type==='product'?'Producto actualizado correctamente.':'Datos del cliente actualizados correctamente.')}
+function saveEditModal(){let m=$('editModal'),type=m?.dataset.type,id=Number(m?.dataset.id);if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return closeEditModal();let alias=($('editAlias')?.value||'').split(',').map(x=>x.trim()).filter(Boolean),name=$('editName').value.trim(),desc=$('editDesc').value.trim(),priceText=$('editPrice').value,price=Number(priceText),stockText=$('editStock').value.trim(),stock=stockText===''?null:Number(stockText);if(!name)return alert('Escribe el nombre del producto.');if(priceText===''||!Number.isFinite(price)||price<0)return alert('Ingresa un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');Object.assign(p,{name,desc,price,stock,alias});}else if(type==='client'){let c=db.clients.find(x=>x.id===id);if(!c)return closeEditModal();let name=$('editName').value.trim(),user=$('editUser').value.trim(),pass=$('editPass').value;if(!name)return alert('Escribe el nombre del cliente.');if(!user)return alert('Escribe el usuario del cliente.');if(!pass.trim())return alert('Escribe una contraseña.');if(db.clients.some(x=>x.id!==id&&String(x.user).toLowerCase()===user.toLowerCase()))return alert('Ese usuario ya está asignado a otro cliente.');Object.assign(c,{name,user,pass,alias:($('editAlias')?.value||'').split(',').map(x=>x.trim()).filter(Boolean)});}else return closeEditModal();closeEditModal();persist();if(type==='client')cloudAccounts();alert(type==='product'?'Producto actualizado correctamente.':'Datos del cliente actualizados correctamente.')}
 let rowOpen={};
 function toggleRow(key,el){rowOpen[key]=!rowOpen[key];let a=el.querySelector('.row-actions');if(a)a.classList.toggle('hidden',!rowOpen[key])}
 function renderClients(){$('clientList').innerHTML='<h3>Clientes registrados</h3>'+(db.clients.length?'<p class="muted"><small>Toca un cliente para editarlo o eliminarlo.</small></p>':'')+db.clients.map(c=>`<div class="card tap-card" onclick="toggleRow('c${c.id}',this)"><b>${esc(c.name)}</b> <small>(${esc(c.user)})</small><br><small>Contraseña: <b>${esc(c.pass)}</b></small><div class="client-actions row-actions${rowOpen['c'+c.id]?'':' hidden'}"><button onclick="event.stopPropagation();editClient(${c.id})">Editar cliente</button><button type="button" class="danger" onclick="event.stopPropagation();deleteClient(${c.id})">Eliminar cliente</button></div></div>`).join('')||'No hay clientes registrados.'}
@@ -1238,17 +1238,19 @@ function findClientFuzzy(tokens,used){
  const free=tokens.filter(tk=>!used.some(r=>tk.s<r[1]&&tk.e>r[0]));
  let all=[];
  for(const c of db.clients){
-  const nt=vnorm(c.name).split(/\s+/).filter(Boolean),k=nt.length||1,target=clientKey(nt.join(''));
-  if(!target)continue;
-  const tol=vTol(target.length);
-  let bestC=null,rng=null;
-  for(let sz=1;sz<=k;sz++)for(let i=0;i+sz<=free.length;i++){
-   const w=free.slice(i,i+sz);
-   if(w.some(x=>vIgnored(x.w)))continue;
-   const ws=w.map(x=>x.w),d=(sz===k&&ws.join(' ')===nt.join(' '))?-1:lev(clientKey(ws.join('')),target);
-   if(d<=tol&&(bestC===null||d<bestC)){bestC=d;rng=[w[0].s,w[w.length-1].e]}
+  let bestC=null,rng=null,len=0;
+  for(const form of [c.name,...(Array.isArray(c.alias)?c.alias:[])]){
+   const nt=vnorm(form).split(/\s+/).filter(Boolean),k=nt.length||1,target=clientKey(nt.join(''));
+   if(!target)continue;
+   const tol=vTol(target.length);
+   for(let sz=1;sz<=k;sz++)for(let i=0;i+sz<=free.length;i++){
+    const w=free.slice(i,i+sz);
+    if(w.some(x=>vIgnored(x.w)))continue;
+    const ws=w.map(x=>x.w),d=(sz===k&&ws.join(' ')===nt.join(' '))?-1:lev(clientKey(ws.join('')),target);
+    if(d<=tol&&(bestC===null||d<bestC)){bestC=d;rng=[w[0].s,w[w.length-1].e];len=target.length}
+   }
   }
-  if(bestC!==null)all.push({c,d:bestC,len:target.length,rng});
+  if(bestC!==null)all.push({c,d:bestC,len,rng});
  }
  if(!all.length)return null;
  all.sort((x,y)=>x.d-y.d||y.len-x.len);
@@ -1307,9 +1309,18 @@ function parseVoice(raw,skip){
   return {pid:f.p.id,name:f.p.name,qty:Math.max(1,qty),price:+f.p.price};
  });
  const box=$('voicePreview');
- if(!cm){box.classList.remove('hidden');box.innerHTML=`<b>No pude identificar al cliente.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
- // 4) palabras que no reconocí (posible producto nuevo)
  const left=tokens.filter(tk=>!inUsed(tk,used)&&!vIgnored(tk.w)&&!skip.includes(tk.w));
+ if(!cm){
+  let mk=-1;tokens.forEach((tk,i)=>{if(tk.w==='para'||tk.w==='cliente')mk=i});
+  const cl=mk>=0?left.filter(tk=>tokens.indexOf(tk)>mk):(items.length?left:[]);
+  if(cl.length&&db.clients.length){
+   const nm=cl.map(x=>x.w).join(' ');
+   box.classList.remove('hidden');
+   box.innerHTML=`<b>No reconocí al cliente «${esc(nm)}».</b><p>¿Quién es? Toca el correcto y Estelita lo recordará.</p><div class="row">${db.clients.map(c=>`<button type="button" onclick="learnClientAlias('${nm}',${c.id})">${esc(c.name)}</button>`).join('')}</div><button type="button" class="secondary" style="margin-top:8px" onclick="$('voicePreview').classList.add('hidden')">Cancelar</button>`;
+   return;
+  }
+  box.classList.remove('hidden');box.innerHTML=`<b>No pude identificar al cliente.</b><p>Di el nombre tal como aparece registrado en Estelita. No se guardó ninguna venta.</p>`;return}
+ // 4) palabras que no reconocí (posible producto nuevo)
  let unknown=null;
  if(!items.length){if(left.length)unknown=left.map(x=>x.w).join(' ')}
  else{
@@ -1335,6 +1346,14 @@ function learnAlias(word,pid){
  let p=db.products.find(x=>x.id===pid);if(!p)return;
  p.alias=Array.isArray(p.alias)?p.alias:[];
  if(!p.alias.includes(word))p.alias.push(word);
+ $('voicePreview').classList.add('hidden');
+ persist();
+ parseVoice(window.__voiceRaw||'',window.__skip||[]);
+}
+function learnClientAlias(word,cid){
+ let c=db.clients.find(x=>x.id===cid);if(!c)return;
+ c.alias=Array.isArray(c.alias)?c.alias:[];
+ if(!c.alias.includes(word))c.alias.push(word);
  $('voicePreview').classList.add('hidden');
  persist();
  parseVoice(window.__voiceRaw||'',window.__skip||[]);
