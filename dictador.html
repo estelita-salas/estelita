@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dictador Estelita (prueba)</title>
+<style>
+:root{--ink:#172b4d;--muted:#718096;--paper:#f3f6fb;--line:#e4eaf2;--ind:#4f46e5;--grad:linear-gradient(100deg,#f7a23b 0%,#f2602b 50%,#d9407a 100%);--ok:#12805c;--bad:#c74452}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,Arial,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px 40px}
+h1{font-size:24px;margin:6px 2px 2px}
+.sub{color:var(--muted);margin:0 2px 14px;font-size:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px;margin:0 0 14px;box-shadow:0 5px 18px #20385a0d}
+h2{font-size:17px;margin:0 0 10px}
+label{font-weight:700;font-size:14px;display:block;margin:8px 0 4px}
+select,textarea,button{font:inherit}
+select,textarea{width:100%;border:1.5px solid #d5deea;border-radius:12px;padding:11px;background:#fbfcfe;color:var(--ink)}
+textarea{min-height:150px;font-size:15px}
+button{border:0;border-radius:14px;padding:13px 16px;font-weight:800;font-size:16px;cursor:pointer;color:#fff;background:var(--ind)}
+button.sec{background:#e6ecf5;color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.row>button{flex:1;min-width:130px}
+.bar{height:12px;background:#e6ecf5;border-radius:99px;overflow:hidden;margin-top:10px}
+.bar>i{display:block;height:100%;width:0;background:var(--ind);transition:width .2s}
+.status{font-size:14px;color:var(--muted);margin-top:8px;min-height:20px}
+.status.ok{color:var(--ok);font-weight:700}.status.err{color:var(--bad);font-weight:700}
+.mic{width:100%;padding:20px;font-size:20px;background:var(--grad);box-shadow:0 8px 18px #f2602b44}
+.mic.rec{background:#c74452;animation:p 1s infinite}
+@keyframes p{50%{box-shadow:0 0 0 8px #c7445233}}
+.res{border:1px dashed #c7d2e2;background:#f6f9fd;border-radius:14px;padding:12px;margin-top:10px;font-size:17px;min-height:48px}
+.res small{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px}
+.hist{font-size:14px}.hist div{padding:8px 0;border-top:1px solid var(--line)}
+.hist b{color:var(--ind)}
+.tip{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.35}
+.chip{display:inline-block;background:#eef0ff;color:var(--ind);font-weight:800;border-radius:99px;padding:2px 9px;font-size:12px}
+</style>
+</head>
+<body>
+<h1>🎙️ Dictador Estelita</h1>
+<p class="sub">Página de prueba. Entiende tu voz dentro del celular, sin pagar y sin enviar tu audio a ningún servidor.</p>
+
+<div class="card">
+  <h2>1. Preparar el dictador</h2>
+  <label for="model">Modelo</label>
+  <select id="model">
+    <option value="Xenova/whisper-base">Rápido: base (descarga unos 80 MB)</option>
+    <option value="Xenova/whisper-small">Mejor: small (descarga unos 250 MB, más lento)</option>
+  </select>
+  <label style="font-weight:600"><input type="checkbox" id="gpu"> Usar el acelerador gráfico (experimental, no todos los celulares lo permiten)</label>
+  <div class="row"><button id="load">Preparar dictador</button></div>
+  <div class="bar"><i id="barFill"></i></div>
+  <div class="status" id="loadStatus">Sin preparar. Conéctate a internet y toca el botón: la primera vez descarga el modelo y luego queda guardado en tu celular.</div>
+</div>
+
+<div class="card">
+  <h2>2. Dicta tu pedido</h2>
+  <button class="mic" id="mic" disabled>🎤 Toca para hablar</button>
+  <div class="status" id="micStatus">Primero prepara el dictador.</div>
+  <div class="res"><small>Lo que entendí</small><span id="raw">—</span></div>
+  <div class="res"><small>Corregido con tus nombres</small><span id="fixed">—</span></div>
+  <div class="row">
+    <button class="sec" id="copyText" disabled>Copiar texto</button>
+    <button class="sec" id="chrome">Comparar con Chrome</button>
+  </div>
+  <div class="res" id="chromeBox" style="display:none"><small>Chrome entendió</small><span id="chromeText">—</span></div>
+</div>
+
+<div class="card">
+  <h2>3. Tus nombres</h2>
+  <p class="tip" style="margin:0 0 6px">Una línea por cliente o producto. Si quieres, escribe después de los dos puntos cómo suele escribirlo el dictador. Ejemplo: <b>Sporade: esporei, esporey</b>.</p>
+  <textarea id="vocab" spellcheck="false"></textarea>
+  <div class="row"><button class="sec" id="saveVocab">Guardar nombres</button></div>
+</div>
+
+<div class="card">
+  <h2>4. Mis pruebas</h2>
+  <div class="hist" id="hist">Aún no hay pruebas.</div>
+  <div class="row"><button class="sec" id="copyAll" disabled>Copiar resultados para enviármelos</button><button class="sec" id="clearHist" disabled>Borrar</button></div>
+</div>
+
+<script>
+/* ===== utilidades de nombres (las mismas ideas que usa Estelita) ===== */
+const vnorm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function clientKey(x){
+ let s=vnorm(x).replace(/[^a-z0-9]/g,'');
+ s=s.replace(/ph/g,'f').replace(/ch/g,'X').replace(/sh/g,'X').replace(/h/g,'')
+  .replace(/qu/g,'k').replace(/gu(?=[ei])/g,'g').replace(/g(?=[ei])/g,'j').replace(/c(?=[ei])/g,'s').replace(/c/g,'k')
+  .replace(/z/g,'s').replace(/v/g,'b').replace(/w/g,'u').replace(/ll/g,'y').replace(/^y(?=[aeiou])/,'j').replace(/y/g,'i')
+  .replace(/x/g,'s').replace(/X/g,'x');
+ return s.replace(/(.)\1+/g,'$1');
+}
+const keyOf=x=>clientKey(x).replace(/^e(?=s[^aeiou])/,'');
+function lev(a,b){const m=a.length,n=b.length,d=[];for(let i=0;i<=m;i++)d[i]=[i];for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+const tol=n=>n<=3?0:n<=7?1:2;
+const FILL=new Set('un una uno dos tres cuatro cinco seis siete ocho nueve diez para el la los las de del y e o u cliente agrega agregame agregar anota anotame pon ponme dame venta por favor que quiero necesito hola gracias con mas a al en su mi me te lo le pedido cuenta'.split(' '));
+
+function parseVocab(text){
+ return text.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+  const i=l.indexOf(':'),canon=(i<0?l:l.slice(0,i)).trim(),vars=i<0?[]:l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean);
+  return {canon,forms:[canon,...vars].map(f=>({raw:f,key:keyOf(f),norm:vnorm(f).replace(/\s+/g,' ').trim()}))};
+ }).filter(e=>e.canon);
+}
+function correct(text,entries){
+ const toks=[];const re=/[\p{L}\p{N}]+/gu;let m;
+ while((m=re.exec(text)))toks.push({w:m[0],s:m.index,e:m.index+m[0].length});
+ const out=[];let pos=0,i=0;
+ while(i<toks.length){
+  let best=null;
+  for(let sz=Math.min(3,toks.length-i);sz>=1;sz--){
+   const win=toks.slice(i,i+sz);
+   if(win.some(t=>FILL.has(vnorm(t.w))||/^\d+$/.test(t.w)))continue;
+   const joined=win.map(t=>t.w).join(' '),jn=vnorm(joined),jk=keyOf(joined);
+   if(jk.length<3)continue;
+   for(const en of entries)for(const f of en.forms){
+    let d=null;
+    if(jn===f.norm)d=-1; else if(f.key.length>=3){const dd=lev(jk,f.key);if(dd<=tol(f.key.length))d=dd}
+    if(d!==null&&(!best||d<best.d||(d===best.d&&sz>best.sz)))best={d,sz,canon:en.canon,s:win[0].s,e:win[win.length-1].e};
+   }
+   if(best&&best.sz===sz)break;
+  }
+  if(best){out.push(text.slice(pos,best.s),best.canon);pos=best.e;i+=best.sz}else i++;
+ }
+ out.push(text.slice(pos));
+ return out.join('');
+}
+
+/* ===== pantalla ===== */
+const $=id=>document.getElementById(id);
+const DEFAULT_VOCAB='John: jon, yon, jhon\nBreyner: breiner, brayner, brainer\nJuan Carlos\nBruno\nSporade: esporei, esporey\nCebada\nQueque\nDesayuno';
+const CDN='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+let asr=null,entries=[],history=[];
+try{history=JSON.parse(localStorage.getItem('dictador_hist')||'[]')}catch(e){}
+$('vocab').value=(()=>{try{return localStorage.getItem('dictador_vocab')||DEFAULT_VOCAB}catch(e){return DEFAULT_VOCAB}})();
+entries=parseVocab($('vocab').value);
+function esc(x){return String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function renderHist(){
+ const box=$('hist');
+ if(!history.length){box.textContent='Aún no hay pruebas.';$('copyAll').disabled=true;$('clearHist').disabled=true;return}
+ box.innerHTML=history.slice().reverse().map(h=>`<div><span class="chip">${esc(h.engine)}</span> ${h.ms?`<small>${(h.ms/1000).toFixed(1)} s</small>`:''}<br>${h.raw?`Entendió: ${esc(h.raw)}<br>`:''}<b>${esc(h.fixed||h.raw||'')}</b></div>`).join('');
+ $('copyAll').disabled=false;$('clearHist').disabled=false;
+}
+function addHist(h){history.push(h);history=history.slice(-12);try{localStorage.setItem('dictador_hist',JSON.stringify(history))}catch(e){}renderHist()}
+renderHist();
+
+$('saveVocab').onclick=()=>{try{localStorage.setItem('dictador_vocab',$('vocab').value)}catch(e){}entries=parseVocab($('vocab').value);$('micStatus').textContent='Nombres guardados ('+entries.length+').';};
+
+/* ===== cargar el modelo ===== */
+const files={};
+function onProgress(p){
+ if(!p||!p.file)return;
+ if(p.status==='progress'&&p.total){files[p.file]={l:p.loaded||0,t:p.total}}
+ if(p.status==='done'&&files[p.file])files[p.file].l=files[p.file].t;
+ let L=0,T=0;for(const k in files){L+=files[k].l;T+=files[k].t}
+ if(T){const pct=Math.min(100,Math.round(L/T*100));$('barFill').style.width=pct+'%';$('loadStatus').textContent='Descargando… '+pct+' % ('+(L/1048576).toFixed(0)+' de '+(T/1048576).toFixed(0)+' MB)'}
+}
+$('load').onclick=async()=>{
+ $('load').disabled=true;$('model').disabled=true;$('loadStatus').className='status';$('barFill').style.width='0';Object.keys(files).forEach(k=>delete files[k]);
+ $('loadStatus').textContent='Cargando librería…';
+ try{
+  const lib=await import(CDN);
+  lib.env.allowLocalModels=false;
+  const id=$('model').value;
+  try{
+   asr=await lib.pipeline('automatic-speech-recognition',id,{device:$('gpu').checked?'webgpu':'wasm',progress_callback:onProgress});
+  }catch(e1){
+   if(!$('gpu').checked)throw e1;
+   $('loadStatus').textContent='El acelerador no funcionó, probando sin él…';
+   asr=await lib.pipeline('automatic-speech-recognition',id,{device:'wasm',progress_callback:onProgress});
+  }
+  $('barFill').style.width='100%';$('loadStatus').className='status ok';$('loadStatus').textContent='Listo. El modelo quedó guardado en tu celular.';
+  $('mic').disabled=false;$('micStatus').textContent='Toca el micrófono y di tu pedido.';
+ }catch(e){
+  console.error(e);$('loadStatus').className='status err';$('loadStatus').textContent='No se pudo preparar: '+(e&&e.message?e.message:e)+'. Revisa tu internet e inténtalo de nuevo.';
+  $('load').disabled=false;$('model').disabled=false;
+ }
+};
+
+/* ===== grabar y transcribir ===== */
+let rec=null,stream=null,chunks=[],tick=null,t0=0,stopTimer=null;
+$('mic').onclick=async()=>{
+ if(rec&&rec.state==='recording'){rec.stop();return}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+ }catch(e){$('micStatus').className='status err';$('micStatus').textContent='Chrome no tiene permiso para el micrófono. Toca el candado junto a la dirección y permítelo.';return}
+ const mime=(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported('audio/webm;codecs=opus'))?'audio/webm;codecs=opus':'';
+ rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);chunks=[];
+ rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ rec.onstop=onStop;
+ rec.start();t0=Date.now();
+ $('mic').classList.add('rec');$('micStatus').className='status';
+ const upd=()=>{$('mic').textContent='⏹ Toca para terminar ('+((Date.now()-t0)/1000).toFixed(0)+' s)'};upd();tick=setInterval(upd,500);
+ stopTimer=setTimeout(()=>{if(rec&&rec.state==='recording')rec.stop()},20000);
+};
+async function toFloat32(blob){
+ const buf=await blob.arrayBuffer();
+ const AC=window.AudioContext||window.webkitAudioContext;
+ const ctx=new AC({sampleRate:16000});
+ const audio=await ctx.decodeAudioData(buf);
+ let data=audio.getChannelData(0);
+ if(audio.numberOfChannels>1){const b=audio.getChannelData(1),m=new Float32Array(data.length);for(let i=0;i<m.length;i++)m[i]=(data[i]+b[i])/2;data=m}
+ try{ctx.close()}catch(e){}
+ return data;
+}
+async function onStop(){
+ clearInterval(tick);clearTimeout(stopTimer);
+ try{stream.getTracks().forEach(t=>t.stop())}catch(e){}
+ $('mic').classList.remove('rec');$('mic').textContent='🎤 Toca para hablar';
+ const blob=new Blob(chunks,{type:(rec&&rec.mimeType)||'audio/webm'});
+ if(blob.size<1500){$('micStatus').className='status err';$('micStatus').textContent='No escuché nada. Acércate al micrófono e inténtalo otra vez.';return}
+ $('mic').disabled=true;$('micStatus').className='status';$('micStatus').textContent='Entendiendo tu voz…';
+ try{
+  const audio=await toFloat32(blob);
+  const t1=performance.now();
+  const out=await asr(audio,{language:'es',task:'transcribe'});
+  const ms=performance.now()-t1;
+  const raw=String(out&&out.text||'').trim(),fixed=correct(raw,entries);
+  $('raw').textContent=raw||'—';$('fixed').textContent=fixed||'—';$('copyText').disabled=!fixed;
+  $('micStatus').className='status ok';$('micStatus').textContent='Listo en '+(ms/1000).toFixed(1)+' segundos.';
+  addHist({engine:'Whisper',raw,fixed,ms:Math.round(ms)});
+ }catch(e){console.error(e);$('micStatus').className='status err';$('micStatus').textContent='No pude entender el audio: '+(e&&e.message?e.message:e)}
+ finally{$('mic').disabled=false}
+}
+$('copyText').onclick=async()=>{try{await navigator.clipboard.writeText($('fixed').textContent);$('micStatus').className='status ok';$('micStatus').textContent='Texto copiado.'}catch(e){$('micStatus').textContent='No pude copiar. Mantén presionado el texto para copiarlo.'}};
+
+/* ===== comparar con el dictador de Chrome ===== */
+$('chrome').onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ $('chromeBox').style.display='block';
+ if(!SR){$('chromeText').textContent='Este navegador no tiene dictado.';return}
+ const r=new SR();r.lang='es-PE';r.interimResults=false;r.continuous=false;
+ $('chromeText').textContent='Te escucho…';
+ r.onresult=e=>{const t=e.results[0][0].transcript;$('chromeText').textContent=t;addHist({engine:'Chrome',raw:t,fixed:correct(t,entries)})};
+ r.onerror=e=>{$('chromeText').textContent='No pude escuchar ('+(e.error||'error')+').'};
+ try{r.start()}catch(e){$('chromeText').textContent='No pude activar el micrófono.'}
+};
+
+/* ===== historial ===== */
+$('copyAll').onclick=async()=>{
+ const t='Resultados del dictador ('+$('model').value+')\n'+history.map((h,i)=>(i+1)+') '+h.engine+(h.ms?' '+(h.ms/1000).toFixed(1)+'s':'')+' | entendió: '+(h.raw||'')+' | corregido: '+(h.fixed||'')).join('\n');
+ try{await navigator.clipboard.writeText(t);$('hist').insertAdjacentHTML('afterbegin','<div><b>Copiado. Pégalo en el chat.</b></div>')}catch(e){alert(t)}
+};
+$('clearHist').onclick=()=>{history=[];try{localStorage.removeItem('dictador_hist')}catch(e){}renderHist()};
+</script>
+</body>
+</html>
