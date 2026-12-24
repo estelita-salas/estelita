@@ -297,7 +297,13 @@ button.bio-icon.on{background:#2e9d5b!important;box-shadow:0 5px 12px rgba(46,15
 button.bio-icon.on::after{content:'✓';position:absolute;right:-3px;bottom:-3px;width:19px;height:19px;border-radius:50%;background:#fff;color:#2e9d5b;border:1.5px solid #2e9d5b;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;line-height:1}
 button.bio-icon.hidden{display:none!important}
 .exit-hint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1b2b4bee;color:#fff;padding:10px 18px;border-radius:22px;font-size:14px;font-weight:700;z-index:99999;box-shadow:0 6px 18px #0005;pointer-events:none;white-space:nowrap}
-.row.qty-price{display:flex!important;flex-wrap:nowrap!important;gap:10px}
+.row.date-pay{display:flex!important;flex-wrap:nowrap!important;gap:10px}
+.date-pay>label{flex:1 1 0!important;min-width:0!important;display:flex!important;flex-direction:column;gap:4px;margin:0}
+.date-pay>label br{display:none}
+.date-pay{align-items:flex-start!important}
+.date-pay input,.date-pay select{width:100%;box-sizing:border-box;height:42px;margin:0}
+.save-right{display:flex;justify-content:flex-end;margin-top:6px}
+.qty-price{display:flex!important;flex-wrap:nowrap!important;gap:10px}
 .row.qty-price>label{flex:1 1 0!important;min-width:0!important}
 .row.qty-price>label:first-child{flex:0 0 36%!important}
 .row.qty-price>label:last-child{white-space:nowrap}
@@ -382,9 +388,9 @@ body:has(#login:not(.hidden)) #login>button{min-height:52px;margin-top:12px;bord
 <label>Detalle (opcional)<br><input id="saleNote" maxlength="60" placeholder="Ej: arroz con pato" autocomplete="off"></label>
 <div class="row qty-price"><label>Cantidad<br><input id="saleQty" type="number" min="1" value="1" oninput="updateTotal()"></label><label>Precio unitario (S/)<br><input id="salePrice" type="number" min="0" step=".01" oninput="updateTotal()"></label></div>
 <p><b>Total: S/ <span id="saleTotal">0.00</span></b></p>
-<label>Fecha de la venta<br><input id="saleDate" type="date"></label>
-<label>Pago<br><select id="salePayment"><option value="0">Al crédito (no pagó)</option><option value="1">Pagó</option></select></label>
-<button onclick="saveSale()">Guardar venta</button>
+<div class="row date-pay"><label>Fecha de la venta<br><input id="saleDate" type="date"></label>
+<label>Pago<br><select id="salePayment"><option value="0">Al crédito</option><option value="1">Pagó</option></select></label></div>
+<div class="save-right"><button onclick="saveSale()">Guardar venta</button></div>
 <p class="muted">La fecha por defecto es la de hoy; cámbiala solo si la venta fue otro día (la hora se registra sola). Las ventas por voz siempre requieren confirmación.</p>
 </section>
 <section id="clients" class="card hidden"><h2>Clientes</h2>
@@ -607,11 +613,11 @@ function saveVoiceSale(d,pendingId){
  if(!confirm('Confirmar venta:\n'+c.name+'\n'+rows.map(r=>r.qty+' × '+r.p.name+' (S/ '+(r.qty*r.price).toFixed(2)+')').join('\n')+'\nTotal: S/ '+total.toFixed(2)+'\nPagó: S/ 0.00\nFecha: '+when.toLocaleDateString('es-PE')+'\n¿Guardar?'))return;
  rows.forEach((r,i)=>{db.sales.push({id:++db.next,cid:c.id,pid:r.p.id,client:c.name,product:r.p.name,note:'',qty:r.qty,price:r.price,total:+(r.qty*r.price).toFixed(2),paid:0,date:when.toLocaleString('es-PE'),ts:when.getTime()+i});if(r.p.stock!==null)r.p.stock-=r.qty});
  if(pendingId)db.pendingOrders=db.pendingOrders.filter(x=>x.id!==pendingId);
- $('saleDate').value=todayStr();$('saleNote').value='';pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist();
+ $('saleDate').value=todayStr();$('saleNote').value='';pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';if($('saleProductSearch'))$('saleProductSearch').value='';filterSaleProducts();selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist();
 }
 function saveSale(data=null){if(data&&Array.isArray(data.items))return saveVoiceSale(data);if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');let cid=data?.cid??+$('saleClient').value,pid=data?.pid??+$('saleProduct').value,qty=Number(data?.qty??$('saleQty').value),price=Number(data?.price??$('salePrice').value),p=db.products.find(x=>x.id===pid),c=db.clients.find(x=>x.id===cid);if(!c||!p||!Number.isInteger(qty)||qty<1||!Number.isFinite(price)||price<0)return alert('Revisa cliente, producto, cantidad y precio.');if(p.stock!==null&&p.stock<qty)return alert('No hay suficiente stock.');let total=+(qty*price).toFixed(2),mode=$('salePayment').value,paid=mode==='1'?total:0;if(data)paid=0;if(!Number.isFinite(paid)||paid<0||paid>total)return alert('El monto pagado debe estar entre S/ 0.00 y el total de la venta.');
 let dv=($('saleDate').value||todayStr());if(dv>todayStr())return alert('La fecha de la venta no puede ser futura.');let when=saleDateValue();let note=data?'':String($('saleNote').value||'').trim().slice(0,60);if(!confirm(`Confirmar venta:\n${c.name}\n${qty} × ${p.name}${note?' ('+note+')':''}\nTotal: S/ ${total.toFixed(2)}\nPagó: S/ ${paid.toFixed(2)}\nFecha: ${when.toLocaleDateString('es-PE')}\n¿Guardar?`))return;
-db.sales.push({id:++db.next,cid,pid,client:c.name,product:p.name,note,qty,price,total,paid:+paid.toFixed(2),date:when.toLocaleString('es-PE'),ts:when.getTime()});$('saleDate').value=todayStr();$('saleNote').value='';if(p.stock!==null)p.stock-=qty;pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist()}
+db.sales.push({id:++db.next,cid,pid,client:c.name,product:p.name,note,qty,price,total,paid:+paid.toFixed(2),date:when.toLocaleString('es-PE'),ts:when.getTime()});$('saleDate').value=todayStr();$('saleNote').value='';if(p.stock!==null)p.stock-=qty;pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';if($('saleProductSearch'))$('saleProductSearch').value='';filterSaleProducts();selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist()}
 let selectedDebtClient=null;
 function renderDebts(){
  renderPendingPayments();
