@@ -148,7 +148,8 @@ hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 header{background:#fcfaf6!important;padding:6px 10px!important;text-align:center!important;display:flex;justify-content:center}
 header:after{display:none!important}
 .logo{display:block;width:100%;max-width:560px;height:auto;margin:0 auto;background:none;padding:0;border-radius:0;box-shadow:none}
-.client-actions{display:flex;gap:8px;flex-wrap:wrap}
+.client-actions{display:flex!important;gap:8px;flex-wrap:nowrap!important}
+.client-actions button{flex:1 1 0!important;min-width:0;width:auto!important}
 .stat-box{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#eef3fb;border:2px solid #cfdcf0;border-radius:14px;padding:12px 16px;margin:10px 0 14px;color:#1b2b4b}
 .stat-box span{font-weight:700}.stat-box b{font-size:1.25em}
 .stat-box.clickable{cursor:pointer}.stat-box.clickable:active{background:#e1eaf8}.stat-box small{display:block;font-weight:400;color:#4b6a9b}.stat-box b{white-space:nowrap}
@@ -377,7 +378,7 @@ body:has(#login:not(.hidden)) #login>button{min-height:52px;margin-top:12px;bord
 <button onclick="tab('products')">Productos</button>
 <button id="adminTab" onclick="tab('settings')">Administrador</button>
 </nav>
-<section id="clientHome" class="card hidden"><h2>Mis consumos</h2><p style="margin:2px 0 8px;font-size:13px;font-weight:500;opacity:.7">Hola, <b id="clientWelcome"></b> 👋</p><div id="clientSummary"></div><div id="clientPay"></div><div id="clientPurchases"></div></section>
+<section id="clientHome" class="card hidden"><h2>Mis consumos</h2><p style="margin:2px 0 8px;font-size:13px;font-weight:500;opacity:.7"><span id="clientGreet">Hola</span>, <b id="clientWelcome"></b> 👋</p><div id="clientSummary"></div><div id="clientPay"></div><div id="clientPurchases"></div></section>
 <section id="sale" class="card">
 <h2>Registrar venta</h2>
 <button class="voice" onclick="startVoice()"><span class="mic-dot"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span> Dictar Venta</button>
@@ -575,7 +576,7 @@ function closeEditModal(){let m=$('editModal');if(!m||m.classList.contains('hidd
 function saveEditModal(){let m=$('editModal'),type=m?.dataset.type,id=Number(m?.dataset.id);if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');if(type==='product'){let p=db.products.find(x=>x.id===id);if(!p)return closeEditModal();let alias=($('editAlias')?.value||'').split(',').map(x=>x.trim()).filter(Boolean),name=$('editName').value.trim(),desc=$('editDesc').value.trim(),priceText=$('editPrice').value,price=Number(priceText),stockText=$('editStock').value.trim(),stock=stockText===''?null:Number(stockText);if(!name)return alert('Escribe el nombre del producto.');if(priceText===''||!Number.isFinite(price)||price<0)return alert('Ingresa un precio válido.');if(stock!==null&&(!Number.isInteger(stock)||stock<0))return alert('El stock debe ser un número entero igual o mayor que cero.');Object.assign(p,{name,desc,price,stock,alias});}else if(type==='client'){let c=db.clients.find(x=>x.id===id);if(!c)return closeEditModal();let name=$('editName').value.trim(),user=$('editUser').value.trim(),pass=$('editPass').value;if(!name)return alert('Escribe el nombre del cliente.');if(!user)return alert('Escribe el usuario del cliente.');if(!pass.trim())return alert('Escribe una contraseña.');if(db.clients.some(x=>x.id!==id&&String(x.user).toLowerCase()===user.toLowerCase()))return alert('Ese usuario ya está asignado a otro cliente.');Object.assign(c,{name,user,pass,alias:($('editAlias')?.value||'').split(',').map(x=>x.trim()).filter(Boolean)});}else return closeEditModal();closeEditModal();persist();if(type==='client')cloudAccounts();alert(type==='product'?'Producto actualizado correctamente.':'Datos del cliente actualizados correctamente.')}
 let rowOpen={};
 function toggleRow(key,el){rowOpen[key]=!rowOpen[key];let a=el.querySelector('.row-actions');if(a)a.classList.toggle('hidden',!rowOpen[key])}
-function renderClients(){$('clientList').innerHTML='<h3>Clientes registrados</h3>'+(db.clients.length?'<p class="muted"><small>Toca un cliente para editarlo o eliminarlo.</small></p>':'')+db.clients.map(c=>`<div class="card tap-card" onclick="toggleRow('c${c.id}',this)"><b>${esc(c.name)}</b> <small>(${esc(c.user)})</small><br><small>Contraseña: <b>${esc(c.pass)}</b></small><div class="client-actions row-actions${rowOpen['c'+c.id]?'':' hidden'}"><button onclick="event.stopPropagation();editClient(${c.id})">Editar cliente</button><button type="button" class="danger" onclick="event.stopPropagation();deleteClient(${c.id})">Eliminar cliente</button></div></div>`).join('')||'No hay clientes registrados.'}
+function renderClients(){$('clientList').innerHTML='<h3>Clientes registrados</h3>'+(db.clients.length?'<p class="muted"><small>Toca un cliente para editarlo o eliminarlo.</small></p>':'')+db.clients.map(c=>`<div class="card tap-card" onclick="toggleRow('c${c.id}',this)"><b>${esc(c.name)}</b> <small>(${esc(c.user)})</small><br><small>Contraseña: <b>${esc(c.pass)}</b></small><div class="client-actions row-actions${rowOpen['c'+c.id]?'':' hidden'}"><button onclick="event.stopPropagation();editClient(${c.id})">Editar</button><button type="button" class="danger" onclick="event.stopPropagation();deleteClient(${c.id})">Eliminar</button></div></div>`).join('')||'No hay clientes registrados.'}
 function askAdminPassword(text,okLabel){return new Promise(res=>{let old=$('pwModal');if(old)old.remove();let d=document.createElement('div');d.id='pwModal';d.className='edit-modal';d.innerHTML='<div class="edit-modal-card"><h2>Confirmar con contraseña</h2><p id="pwModalText"></p><input id="pwModalInput" type="password" autocomplete="current-password" placeholder="Contraseña de administrador"><div class="edit-modal-actions"><button type="button" class="secondary" id="pwCancel">Cancelar</button><button type="button" class="danger" id="pwOk"></button></div></div>';document.body.appendChild(d);$('pwModalText').textContent=text;$('pwOk').textContent=okLabel||'Confirmar';let done=v=>{d.remove();res(v)};$('pwCancel').onclick=()=>done(null);$('pwOk').onclick=()=>done($('pwModalInput').value);$('pwModalInput').addEventListener('keydown',e=>{if(e.key==='Enter')done($('pwModalInput').value)});setTimeout(()=>{let i=$('pwModalInput');if(i)i.focus()},50)})}
 async function deleteClient(id){
  if(current?.role!=='admin')return alert('Acción solo disponible para el administrador.');
@@ -1036,10 +1037,12 @@ function importBackup(event){
  };
  reader.readAsText(file)
 }
+function greetNow(){let h=new Date().getHours();return h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches'}
+setInterval(()=>{if(current?.role==='client'){let e=$('clientGreet');if(e)e.textContent=greetNow()}},60000);
 function renderClientHome(){
  if(!current||current.role!=='client')return;
  let sales=db.sales.filter(s=>s.cid===current.id).sort(saleSortDesc),acct=clientAccount(current.id),total=sales.reduce((a,s)=>a+Number(s.total||0),0),due=acct.due;
- $('clientWelcome').textContent=current.name;fillClientBio();
+ $('clientGreet').textContent=greetNow();$('clientWelcome').textContent=current.name;fillClientBio();
  $('clientSummary').innerHTML=`<div class="card"><div class="client-paid-total"><b>Total abonado:</b> S/ ${(due>0.005?acct.paid:0).toFixed(2)}</div><div class="debt-alert ${due>0.005?'':'ok'}"><span>Saldo pendiente</span><b>S/ ${due.toFixed(2)}</b></div></div>`;
  let active=sales.filter(s=>!s.cancelled),canc=sales.filter(s=>s.cancelled);
  $('clientPurchases').innerHTML=sales.length?consCardHtml('DETALLE DE CONSUMOS',active)+(active.length?`<button type="button" class="pdf-btn" onclick="openBoleta(${current.id},'detalle')">📄 Descargar mi detalle en PDF</button>`:'')+(canc.length?`<button type="button" class="cancel-btn" onclick="openCancelados()">🗂️ Ver cancelados (${canc.length})</button>`:''):'Todavía no tienes consumos registrados.';
