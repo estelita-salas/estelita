@@ -614,11 +614,11 @@ function saveVoiceSale(d,pendingId){
  if(!confirm('Confirmar venta:\n'+c.name+'\n'+rows.map(r=>r.qty+' × '+r.p.name+' (S/ '+(r.qty*r.price).toFixed(2)+')').join('\n')+'\nTotal: S/ '+total.toFixed(2)+'\nPagó: S/ 0.00\nFecha: '+when.toLocaleDateString('es-PE')+'\n¿Guardar?'))return;
  rows.forEach((r,i)=>{db.sales.push({id:++db.next,cid:c.id,pid:r.p.id,client:c.name,product:r.p.name,note:'',qty:r.qty,price:r.price,total:+(r.qty*r.price).toFixed(2),paid:0,date:when.toLocaleString('es-PE'),ts:when.getTime()+i});if(r.p.stock!==null)r.p.stock-=r.qty});
  if(pendingId)db.pendingOrders=db.pendingOrders.filter(x=>x.id!==pendingId);
- $('saleDate').value=todayStr();$('saleNote').value='';pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';if($('saleProductSearch'))$('saleProductSearch').value='';filterSaleProducts();selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist();
+ $('saleDate').value=todayStr();$('saleNote').value='';pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';if($('saleProductSearch'))$('saleProductSearch').value='';filterSaleProducts();selectProductPrice();estelitaSpeak('Venta registrada.');persist();
 }
 function saveSale(data=null){if(data&&Array.isArray(data.items))return saveVoiceSale(data);if(current?.role!=='admin')return alert('Solo el administrador puede registrar ventas.');let cid=data?.cid??+$('saleClient').value,pid=data?.pid??+$('saleProduct').value,qty=Number(data?.qty??$('saleQty').value),price=Number(data?.price??$('salePrice').value),p=db.products.find(x=>x.id===pid),c=db.clients.find(x=>x.id===cid);if(!c||!p||!Number.isInteger(qty)||qty<1||!Number.isFinite(price)||price<0)return alert('Revisa cliente, producto, cantidad y precio.');if(p.stock!==null&&p.stock<qty)return alert('No hay suficiente stock.');let total=+(qty*price).toFixed(2),mode=$('salePayment').value,paid=mode==='1'?total:0;if(data)paid=0;if(!Number.isFinite(paid)||paid<0||paid>total)return alert('El monto pagado debe estar entre S/ 0.00 y el total de la venta.');
 let dv=($('saleDate').value||todayStr());if(dv>todayStr())return alert('La fecha de la venta no puede ser futura.');let when=saleDateValue();let note=data?'':String($('saleNote').value||'').trim().slice(0,60);if(!confirm(`Confirmar venta:\n${c.name}\n${qty} × ${p.name}${note?' ('+note+')':''}\nTotal: S/ ${total.toFixed(2)}\nPagó: S/ ${paid.toFixed(2)}\nFecha: ${when.toLocaleDateString('es-PE')}\n¿Guardar?`))return;
-db.sales.push({id:++db.next,cid,pid,client:c.name,product:p.name,note,qty,price,total,paid:+paid.toFixed(2),date:when.toLocaleString('es-PE'),ts:when.getTime()});$('saleDate').value=todayStr();$('saleNote').value='';if(p.stock!==null)p.stock-=qty;pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';if($('saleProductSearch'))$('saleProductSearch').value='';filterSaleProducts();selectProductPrice();estelitaSpeak('Venta registrada correctamente.');persist()}
+db.sales.push({id:++db.next,cid,pid,client:c.name,product:p.name,note,qty,price,total,paid:+paid.toFixed(2),date:when.toLocaleString('es-PE'),ts:when.getTime()});$('saleDate').value=todayStr();$('saleNote').value='';if(p.stock!==null)p.stock-=qty;pendingVoice=null;$('voicePreview').classList.add('hidden');$('heard').textContent='Venta registrada.';$('saleQty').value=1;$('salePayment').value='0';if($('saleProductSearch'))$('saleProductSearch').value='';filterSaleProducts();selectProductPrice();estelitaSpeak('Venta registrada.');persist()}
 let selectedDebtClient=null;
 function renderDebts(){
  renderPendingPayments();
@@ -1209,15 +1209,17 @@ function pickMaleVoice(){
 if('speechSynthesis' in window){window.speechSynthesis.getVoices();window.speechSynthesis.onvoiceschanged=()=>{window.speechSynthesis.getVoices();fillVoiceSelect()}}
 function estelitaSpeak(message,onDone){if(!('speechSynthesis' in window)){if(onDone)setTimeout(onDone,0);return}let synth=window.speechSynthesis;synth.cancel();let utterance=new SpeechSynthesisUtterance(message);let pick=pickMaleVoice();utterance.voice=pick.voice;utterance.lang=pick.voice?.lang||'es-ES';utterance.rate=0.95;utterance.pitch=pick.chosen?1:(pick.isMale?0.95:0.65);if(onDone){utterance.onend=onDone;utterance.onerror=onDone}synth.speak(utterance)}
 function startVoice(){
+ try{if('speechSynthesis' in window)window.speechSynthesis.cancel()}catch(e){}
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  const EJ='Prueba decir: “agrégame un desayuno para el cliente Jhon”.';
  const first=!window.__voiceGreeted;window.__voiceGreeted=true;
- if(!SR){if(first)estelitaSpeak('Hola, dime el pedido.');$('heard').textContent='Este navegador no permite escuchar directamente. '+EJ;return}
+ if(!SR){if(first)estelitaSpeak('Dime el pedido.');$('heard').textContent='Este navegador no permite escuchar directamente. '+EJ;return}
  if(window.__listening)return;
  let started=false;
  const begin=()=>{
   if(started)return;started=true;
   setTimeout(()=>{
+   if(window.__listening)return;
    let r=new SR();r.lang='es-PE';r.continuous=false;r.interimResults=false;window.__listening=true;
    r.onresult=e=>{let text=e.results[0][0].transcript;$('heard').textContent='Escuché: “'+text+'”';estelitaSpeak('Entendido. Voy a revisar tu pedido.');parseVoice(text)};
    r.onerror=e=>{let m='No pude escuchar. Toca Dictar Venta e inténtalo de nuevo. '+EJ;if(e&&(e.error==='not-allowed'||e.error==='service-not-allowed'))m='Chrome no tiene permiso para usar el micrófono. Toca el candado junto a la dirección y permite el micrófono.';else if(e&&e.error==='no-speech')m='No te escuché. Toca Dictar Venta y habla. '+EJ;$('heard').textContent=m};
@@ -1225,7 +1227,7 @@ function startVoice(){
    try{r.start();$('heard').textContent='🎤 Te escucho… '+EJ}catch(err){window.__listening=false;$('heard').textContent='No pude activar el micrófono. Inténtalo nuevamente.'}
   },first?500:150);
  };
- if(first){$('heard').textContent='Estelita está hablando…';estelitaSpeak('Hola, dime el pedido.',begin);setTimeout(begin,12000)}
+ if(first){$('heard').textContent='Estelita está hablando…';estelitaSpeak('Dime el pedido.',begin);setTimeout(begin,12000)}
  else begin();
 }
 function vnorm(x){return String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
@@ -1387,7 +1389,7 @@ function renderPendingOrders(){
  }).join('');
 }
 function confirmPending(id){let o=db.pendingOrders.find(x=>x.id===id);if(!o)return;saveVoiceSale({cid:o.cid,items:o.items.map(i=>({pid:i.pid,qty:i.qty}))},id)}
-function cancelPending(id){db.pendingOrders=db.pendingOrders.filter(x=>x.id!==id);persist();estelitaSpeak('De acuerdo. Pedido cancelado.')}
+function cancelPending(id){db.pendingOrders=db.pendingOrders.filter(x=>x.id!==id);persist();estelitaSpeak('Pedido cancelado.')}
 </script>
 <script type="module">
 (async()=>{
