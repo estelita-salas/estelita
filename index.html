@@ -719,7 +719,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pwModal')){if($
 document.addEventListener('click',e=>{if(e.target&&e.target.id==='debtList')closeDebtModal();if(e.target&&e.target.id==='editModal')closeEditModal()});
 function todayStr(){let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function saleDateValue(){let v=($('saleDate')&&$('saleDate').value)||todayStr(),p=v.split('-').map(Number),n=new Date();return new Date(p[0],p[1]-1,p[2],n.getHours(),n.getMinutes(),n.getSeconds())}
-function saleSortDesc(a,b){return (saleTime(b)||0)-(saleTime(a)||0)||b.id-a.id}
+function saleDayKey(x){let t=saleTime(x);if(!t)return 0;let d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()}
+function saleSortDesc(a,b){return (saleDayKey(b)-saleDayKey(a))||(b.id-a.id)}
 (function(){let d=$('saleDate');if(d){d.value=todayStr();d.max=todayStr()}})();
 
 /* ===== Editar / eliminar un consumo ===== */
