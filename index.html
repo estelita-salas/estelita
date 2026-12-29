@@ -1352,7 +1352,7 @@ function parseVoice(raw,skip){
  box.classList.add('hidden');
  let total=items.reduce((a,i)=>a+i.qty*i.price,0);
  persist();
- estelitaSpeak('Encontré al cliente '+cm.client.name+'. '+items.map(i=>i.qty+' '+i.name).join(', y ')+'. El total es '+total.toFixed(2)+' soles. ¿Confirmas la venta?');
+ estelitaSpeak(voiceSummary(cm.client.name,items,total));
 }
 function learnAlias(word,pid){
  let p=db.products.find(x=>x.id===pid);if(!p)return;
@@ -1375,6 +1375,12 @@ function skipWord(word){
  if(!db.products.length||!raw){$('voicePreview').classList.add('hidden');return}
  $('voicePreview').classList.add('hidden');
  parseVoice(raw,[...(window.__skip||[]),word]);
+}
+function voiceSoles(x){let c=Math.round(x*100),e=Math.floor(c/100),r=c%100;if(e===0)return r+' céntimos';return e+(e===1?' sol':' soles')+(r?' con '+r:'')}
+function voiceSummary(name,items,total){
+ let parts=items.map(i=>(i.qty===1?'un':i.qty)+' '+i.name);
+ let list=parts.length>1?parts.slice(0,-1).join(', ')+' y '+parts[parts.length-1]:parts[0];
+ return name+', '+list+', '+voiceSoles(total)+'. ¿Confirmas?';
 }
 function renderPendingOrders(){
  const box=$('pendingOrders');if(!box)return;
